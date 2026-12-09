@@ -85,7 +85,7 @@ local Settings = {
     ClickJitter = true,
     BatterySaver = false,
     WebSync = false,
-    WebURL = "",
+    WebURL = "https://afk-monitor.pages.dev",
     WebSecret = ""
 }
 
