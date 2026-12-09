@@ -31,6 +31,7 @@ Dashboard (public/index.html) polls /api/status every 10 s (cache: no-store)
 | `functions/_lib/store.js` | Unified store: Firebase primary, Cloudflare KV fallback, canonical `userId` keys |
 | `functions/api/*.js` | The three endpoints the client and dashboard talk to |
 | `firebase.rules.json` | Spark-safe RTDB rules: nothing is public, writes require auth |
+| `tools/` | Publish rules, migrate players, verify the connection, bootstrap an anonymous session, connect Pages |
 
 ---
 
@@ -74,6 +75,18 @@ https://tgsa-d6585-default-rtdb.asia-southeast1.firebasedatabase.app
 ```
 node tools/publish-firebase-rules.mjs --project tgsa-d6585 --service-account ./service-account.json
 ```
+
+**Firebase CLI route** (log in once with the browser, then publish):
+
+```
+firebase login --non-interactive --no-localhost   # prints a URL + session id
+firebase login <authorizationCode>              # completes the login
+firebase deploy --only database --project tgsa-d6585
+```
+
+The CLI token carries the `firebase` and `cloud-platform` scopes, so it can publish
+the rules and read the database directly. `firebase.json` in the repo root points the CLI at
+`firebase.rules.json`.
 
 What the rules actually enforce:
 
