@@ -1646,8 +1646,11 @@ log("UI attached (mode: " .. State.mode .. ").")
 
 -- Live clock: one second tick drives the counter in both UIs.
 task.spawn(function()
+    local ticks = 0
     while UI.isAlive() do
         pcall(UI.setDuration, formatDuration(sessionSeconds()))
+        ticks = ticks + 1
+        if ticks % 10 == 0 then pcall(UI.refresh) end
         task.wait(1)
     end
     log("UI closed, stopping every loop.")
