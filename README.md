@@ -10,6 +10,8 @@
 
 > **Storage moved to Firebase Realtime Database (Spark / no-cost).** The browser never talks to Firebase. Every read and write goes through the Cloudflare Pages Functions, so no credential is ever exposed to the client or to the public repository.
 
+> **Live status:** Firebase RTDB is **active** on `tgsa-d6585` (region `asia-southeast1`). The dashboard answers `"backend": "firebase"` with `"degraded": false`; records live at `/players/<robloxUserId>`; the database stays private (unauthenticated reads return *Permission denied*).
+
 ---
 
 ## Architecture
