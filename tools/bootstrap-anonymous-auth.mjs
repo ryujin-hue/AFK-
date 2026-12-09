@@ -52,9 +52,15 @@ const signUp = await fetch(IDENTITY + "/signUp?key=" + encodeURIComponent(apiKey
   body: JSON.stringify({ returnSecureToken: true }),
 });
 
-const signUpBody = await signUp.json().catch(() => ({}));
+const signUpRaw = await signUp.text();
+let signUpBody = {};
+try {
+  signUpBody = JSON.parse(signUpRaw);
+} catch (err) {
+  signUpBody = { raw: signUpRaw };
+}
 if (!signUp.ok || !signUpBody.idToken) {
-  console.error("Gagal: " + JSON.stringify(signUpBody.error || signUpBody));
+  console.error("Gagal (HTTP " + signUp.status + "): " + (signUpRaw || "(empty body)").slice(0, 400));
   console.error("");
   console.error("Kemungkinan punca:");
   console.error("  - Identity Platform belum diaktifkan (Firebase console -> Authentication).");
