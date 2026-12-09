@@ -1,10 +1,11 @@
 /**
  * DELETE /api/delete?player=<name>
  * Header: x-api-key: <API_SECRET>
+ *
+ * Removes /players/<sanitizedPlayerName> from Firebase Realtime Database.
  */
 
-const KV_PREFIX = "player:";
-const INDEX_KEY = "index:players";
+import { backendName, deletePlayer, readPlayer, sanitizeKey } from "../_lib/store.js";
 
 const json = (body, status) =>
   new Response(JSON.stringify(body), {
@@ -18,9 +19,6 @@ const json = (body, status) =>
 export async function onRequestDelete(context) {
   const { request, env } = context;
 
-  if (!env.AFK_KV) {
-    return json({ ok: false, error: "KV binding AFK_KV is missing." }, 500);
-  }
   if (!env.API_SECRET) {
     return json({ ok: false, error: "API_SECRET is not set." }, 500);
   }
@@ -36,31 +34,19 @@ export async function onRequestDelete(context) {
     return json({ ok: false, error: "Query parameter 'player' is required." }, 400);
   }
 
-  const key = KV_PREFIX + player;
+  const key = sanitizeKey(player);
 
   try {
-    const existing = await env.AFK_KV.get(key, "json");
+    const existing = await readPlayer(env, key);
     if (!existing) {
       return json({ ok: false, error: "Player not found." }, 404);
     }
-    await env.AFK_KV.delete(key);
+    await deletePlayer(env, key);
   } catch (err) {
-    return json({ ok: false, error: "Failed to delete: " + String(err) }, 500);
+    return json({ ok: false, error: "Delete failed: " + String(err) }, 502);
   }
 
-  try {
-    const index = await env.AFK_KV.get(INDEX_KEY, "json");
-    if (Array.isArray(index)) {
-      const next = index.filter((entry) => !(entry && entry.name === player));
-      await env.AFK_KV.put(INDEX_KEY, JSON.stringify(next), {
-        expirationTtl: 86400,
-      });
-    }
-  } catch (err) {
-    /* index is optional */
-  }
-
-  return json({ ok: true, deleted: player });
+  return json({ ok: true, deleted: player, key, backend: backendName(env) });
 }
 
 export async function onRequest(context) {

@@ -1,0 +1,40 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+
+    "players": {
+      ".read": "auth != null",
+      ".write": "auth != null",
+      "$player": {
+        ".read": "auth != null",
+        ".write": "auth != null",
+        ".validate": "newData.hasChildren(['player', 'status', 'updatedAt'])",
+        "player": { ".validate": "newData.isString() && newData.val().length <= 64" },
+        "key": { ".validate": "newData.isString() && newData.val().length <= 120" },
+        "status": { ".validate": "newData.isString() && (newData.val() === 'online' || newData.val() === 'offline')" },
+        "reason": { ".validate": "newData.isString() && newData.val().length <= 200" },
+        "duration": { ".validate": "newData.isString() && newData.val().length <= 32" },
+        "durationSec": { ".validate": "newData.isNumber() && newData.val() >= 0" },
+        "startedAt": { ".validate": "newData.isNumber() && newData.val() >= 0" },
+        "updatedAt": { ".validate": "newData.isNumber()" },
+        "endedAt": { ".validate": "newData.isNumber() && newData.val() >= 0" },
+        "pingMs": { ".validate": "newData.isNumber()" },
+        "fps": { ".validate": "newData.isNumber()" },
+        "intervalMin": { ".validate": "newData.isNumber() && newData.val() >= 1" },
+        "history": {
+          ".validate": "newData.hasChildren() || newData.val() == null",
+          "$index": {
+            ".validate": "newData.hasChildren(['pingMs', 'fps', 'updatedAt'])"
+          }
+        },
+        "$other": { ".validate": false }
+      }
+    },
+
+    "meta": {
+      ".read": "auth != null",
+      ".write": "auth != null"
+    }
+  }
+}

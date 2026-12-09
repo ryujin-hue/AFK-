@@ -602,6 +602,7 @@ local function buildTelemetry(status, reason)
         duration = formatDuration(sessionSeconds()),
         durationSec = sessionSeconds(),
         startedAt = sessionStartedAt(),
+        sessionNonce = tostring(sessionStartedAt()),
         ping = ping,
         pingMs = ping,
         fps = getFps(),
@@ -1121,7 +1122,12 @@ local function resetSession()
     statGains = {}
     saveSettings()
     UI.refresh()
-    local ok = sendToWeb("offline", "Reset sesi", true, { durationSec = 0, duration = "0j 0m 0s", reset = true })
+    local ok = sendToWeb("offline", "Reset sesi", true, {
+        durationSec = 0,
+        duration = "0j 0m 0s",
+        reset = true,
+        sessionNonce = tostring(os.time()),
+    })
     UI.notify(ok and "success" or "warning", "Sesi direset", ok and "Dashboard dikemas kini serta-merta." or "Dashboard tidak dijawab, akan cuba lagi.")
     UI.refresh()
 end

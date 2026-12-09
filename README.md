@@ -1,68 +1,162 @@
-# AFK Monitor — Telemetry HUD
+# AFK Monitor — Telemetry HUD (Firebase RTDB)
 
 **A tactical, installable dashboard for Roblox AFK sessions** — live session timers, ping/FPS telemetry, stat gains, instant offline detection and a rich Discord telemetry feed, driven by a NextUI client built for Delta Executor on mobile.
 
 [![Live demo](https://img.shields.io/badge/live-https%3A%2F%2Fafk--monitor.pages.dev-B8FF3B?style=flat-square)](https://afk-monitor.pages.dev)
+[![Database](https://img.shields.io/badge/Firebase_RTDB-Spark_plan-FFCA28?style=flat-square&logo=firebase)](https://firebase.google.com/docs/database)
 [![Stack](https://img.shields.io/badge/Cloudflare_Pages-F38020?style=flat-square&logo=cloudflare)](https://pages.cloudflare.com)
-[![KV](https://img.shields.io/badge/Workers_KV-a855f7?style=flat-square)](https://developers.cloudflare.com/kv/)
 [![PWA](https://img.shields.io/badge/PWA-installable-38BDF8?style=flat-square)](https://afk-monitor.pages.dev)
 [![Version](https://img.shields.io/badge/client-v3.3-FFB020?style=flat-square)](#)
 
+> **Storage moved to Firebase Realtime Database (Spark / no-cost).** The browser never talks to Firebase. Every read and write goes through the Cloudflare Pages Functions, so no credential is ever exposed to the client or to the public repository.
+
 ---
 
-## What v3.3 fixes
+## Architecture
+
+```
+Roblox client (afk-monitor.lua)
+        |  POST /api/update   (x-api-key: API_SECRET)
+        v
+Cloudflare Pages Functions  ──►  Firebase Realtime Database
+        |  GET  /api/status        /players/<sanitizedName>
+        |  DELETE /api/delete       /players.json
+        v
+Dashboard (public/index.html) polls /api/status every 10 s (cache: no-store)
+```
+
+| Piece | Role |
+| --- | --- |
+| `functions/_lib/firebase.js` | Firebase REST client + auth (legacy secret, OAuth2 token or service account → ID token) |
+| `functions/_lib/store.js` | Unified store: Firebase primary, Cloudflare KV fallback for the migration window |
+| `functions/api/*.js` | The three endpoints the client and dashboard talk to |
+| `firebase.rules.json` | Spark-safe RTDB rules: nothing is public, writes require auth |
+
+---
+
+## Part 1 — Firebase Realtime Database on the Spark (no-cost) plan
+
+### 1.1 Create the project
+
+1. Open [console.firebase.google.com](https://console.firebase.google.com) → **Add project**.
+2. Project name: `afk-monitor` (any name works). Analytics **off** (not needed, and it keeps you inside the Spark plan).
+3. After the project is ready: **Build → Realtime Database → Create Database**.
+   - Location: pick the one closest to your players (for Malaysia/Singapore: `asia-southeast1`).
+   - Security rules: **Start in locked mode**.
+4. Copy the **Database URL** shown on the Data tab:
+   - New projects: `https://<project>-default-rtdb.asia-southeast1.firebasedatabase.app`
+   - Older projects: `https://<project>.firebaseio.com`
+
+### 1.2 Lock down the rules
+
+**Realtime Database → Rules tab** → paste the contents of `firebase.rules.json` → **Publish**.
+
+Every read and write requires an authenticated request (`"auth != null"`), so the database is never public. Your dashboard still works because the Pages Function authenticates server-side.
+
+### 1.3 Get credentials
+
+Pick **one** of the two paths:
+
+**Path A — service account (recommended, works for every new Spark project)**
+
+1. **Project settings → Service accounts → Generate new private key** (downloads a JSON file).
+2. **Project settings → General → Web API Key** → copy the key.
+3. Keep the JSON file safe. Its three fields are used: `client_email`, `private_key`, `project_id`.
+
+The backend mints a short-lived ID token itself (RS256 custom token → Identity Toolkit) and caches it for 50 minutes — no npm dependency, no admin SDK.
+
+**Path B — legacy database secret (older projects only)**
+
+Realtime Database → **Secret** tab → copy the secret. Newer projects no longer show this tab, so use Path A if the secret is missing.
+
+### 1.4 Cloudflare Pages environment variables
+
+**Workers & Pages → afk-monitor → Settings → Environment variables** (Production):
+
+| Variable | Type | Value |
+| --- | --- | --- |
+| `API_SECRET` | Secret | your existing 32+ character secret |
+| `FIREBASE_DB_URL` | Text | `https://<project>-default-rtdb.<region>.firebasedatabase.app` |
+| `FIREBASE_DB_AUTH` | Secret | legacy database secret (Path B) **or** an OAuth2 access token (`ya29.…`) |
+| `FIREBASE_SERVICE_ACCOUNT` | Secret | service account JSON, minified to one line (Path A) |
+| `FIREBASE_API_KEY` | Secret | Web API key — only needed with Path A |
+| `FIREBASE_STRICT` | Text | `true` to forbid the KV fallback |
+
+Service account JSON on one line (minified, no newlines):
+
+```bash
+node -e "const j=require('./service-account.json');console.log(JSON.stringify(j))"
+```
+
+From the CLI instead:
+
+```bash
+npx wrangler pages secret put FIREBASE_DB_AUTH --project-name afk-monitor
+npx wrangler pages secret put FIREBASE_SERVICE_ACCOUNT --project-name afk-monitor
+npx wrangler pages secret put FIREBASE_API_KEY --project-name afk-monitor
+```
+
+Then **redeploy** so the new variables are picked up:
+
+```bash
+npx wrangler pages deploy --project-name afk-monitor --branch main
+```
+
+### 1.5 Verify
+
+```bash
+curl -s https://afk-monitor.pages.dev/api/status
+```
+
+The response carries `"backend": "firebase"` once the variables are active. The dashboard toolbar shows the same badge (**Firebase RTDB** in lime, **Cloudflare KV** in amber) so you always know which store is live.
+
+### 1.6 Spark limits and how this design stays inside them
+
+| Spark limit | How the design stays under it |
+| --- | --- |
+| 1 GB storage | One small object per player (`/players/<name>`), typically < 1 KB each |
+| 10 GB / month download | The Pages Function polls Firebase server-side; the browser never downloads the database directly. Dashboard polling is the only driver |
+| 100 simultaneous connections | Zero browser connections to Firebase — only the Pages Functions talk to RTDB, so a hundred dashboards still use one connection at a time |
+| Write cost | Every report is one write; identical payloads are skipped server-side |
+
+If you run many dashboards, raise the dashboard refresh interval (10 s → 15–30 s) to cut download traffic.
+
+### 1.7 Migration note (KV fallback)
+
+The store uses Firebase whenever `FIREBASE_DB_URL` is set. Until then it falls back to the old Cloudflare KV binding so an existing deployment keeps working with no downtime. Set `FIREBASE_STRICT=true` (or remove the KV binding) once Firebase is verified to make the switch final.
+
+---
+
+## What v3.3 fixes on the client
 
 | Symptom | Root cause | Fix |
 | --- | --- | --- |
-| Account disconnects after ~3 idle kicks | Anti-AFK fired on **every** `Idled` event, so the client spammed the idle button and looked like automation | **Cooldown gate** (default 60 s). Duplicate events inside the window are ignored, `mousemoverel` is gone, the counter only advances when the action really ran |
-| Dashboard shows OFFLINE with reason "tidak diketahui" | The client never sent a reason with the offline status | Every exit path now sends an explicit reason: real Roblox error text, "Keluar daripada permainan / Disconnect", "Dihentikan manual / UI ditutup" |
-| Reset does not sync to the dashboard | `durationSec = 0` was swallowed by a fallback to the stored value | Reset POSTs `durationSec: 0, duration: "0j 0m 0s", reset: true`; the API honours `0` and never replaces it with the old duration |
-
----
-
-## Preview
-
-### Web — Tactical Bento Telemetry HUD
-
-Matte carbon surface, slate cards, 1px hairlines and four signal colours: **Signal Lime**, **Warning Amber**, **Alert Crimson**, **Telemetry Ice**.
-
-| Surface | Contents |
-| --- | --- |
-| **Bento KPI strip** | Jumlah akaun, Aktif, Offline, Purata ping, Purata FPS, Putaran (disconnect count) |
-| **Toolbar** | Instant search, category filter (14 categories), status pills (Semua / Aktif / Offline), sort menu, live refresh countdown |
-| **Player card** | Roblox headshot + official game icon, category badge, live radar, monospaced metrics, inline SVG ping sparkline, leaderstats with green gain badges, **Buka Game**, admin delete |
-| **Offline card** | Crimson disconnect banner with the reason plus the previous reason and the rotation count, timer frozen on the final duration, state pill OFFLINE |
-| **Extras** | 15s auto-refresh with countdown and pause, Web Audio alert beep, JSON + CSV export, PWA install, admin key in `localStorage` |
-
-### In-game — NextUI client
-
-| Tab | Contents |
-| --- | --- |
-| **Utama** | Live telemetry, AFK timer, start/stop, reset (posts 0 seconds), webhook test with exact HTTP status, copy GameId, 1-click rejoin, server hop |
-| **Automasi** | Anti-AFK + cooldown slider, auto clicker (+ delay, jitter), auto-rejoin (+ delay, max attempts), hop-on-kick, session timer limit, chat mention alert |
-| **Prestasi** | Battery saver, battery report throttling, FPS cap, low graphics booster, per-game profile |
-| **Integrasi** | Discord webhook, ping id, live-edit toggle, five event filters, interval, auto-start, dashboard URL + API secret |
-| **Tetapan** | Storage info, daily summary, disconnect history, copy log, close UI, config manager |
+| Account disconnects after ~3 idle kicks | Anti-AFK fired on **every** `Idled` event, and used `mousemoverel` | **Cooldown gate** (default 60 s), `mousemoverel` removed, counter only advances when the action really ran |
+| Dashboard shows OFFLINE with reason "tidak diketahui" | The client never sent a reason | Every exit path sends an explicit reason (Roblox error text, disconnect, manual stop, UI close, session limit) |
+| Reset does not sync back to 0j 0m 0s | `durationSec = 0` was swallowed by a fallback to the stored value | Reset POSTs `durationSec: 0, duration: "0j 0m 0s", reset: true, sessionNonce`; the API honours `0` and the dashboard snaps the timer to zero |
 
 ---
 
 ## Key features
 
-- **Rate-limited anti-AFK** — one idle action per cooldown window, no cursor movement, counter and log per real trigger.
+- **Rate-limited anti-AFK** — one idle action per cooldown window, no cursor movement, one log line per real trigger.
 - **Explicit offline reasons** — kick, disconnect, manual stop, UI close and session limit all arrive with a readable reason.
 - **Instant reset sync** — the dashboard counter drops to zero in the same second.
 - **Session timer limit** — auto-stop after X hours (0 = unlimited) plus a final summary.
 - **Smart auto-rejoin** — retry delay plus a maximum attempt count.
-- **Disconnect history** — the last 5 reasons with timestamps are stored on-device and the latest one is shown on the dashboard.
+- **Disconnect history** — the last 5 reasons with timestamps are stored on-device; the latest one is shown on the dashboard.
 - **Per-game profile** — optional separate settings per `game.PlaceId`.
 - **Battery throttling** — Battery Saver doubles the report interval (Anti-AFK is never throttled).
-- **1-tap server hop** — public servers are fetched from the Roblox Games API and the client hops to another one.
-- **Daily summary + watchdog** — per-day totals (time, anti-AFK, disconnects) and a Degraded flag after three failed reports in a row.
-- **Discord telemetry** — cached logos, dynamic colours per event, live message editing, critical ping, granular filters, 429 guard.
+- **1-tap server hop** — public servers come from the Roblox Games API, then the client hops to another one.
+- **Daily summary + watchdog** — per-day totals and a Degraded flag after three failed reports in a row.
+- **Discord telemetry** — cached logos, dynamic colours, live message editing, critical ping, granular filters, 429 guard.
+- **PWA** — app shell, offline launch, home-screen icon.
 
 ---
 
-## Quick start
+## Setup
+
+### Cloudflare Pages project
 
 ```bash
 git clone https://github.com/ryujin-hue/AFK-.git
@@ -73,42 +167,13 @@ export CLOUDFLARE_ACCOUNT_ID=...
 npx wrangler pages deploy --project-name afk-monitor --branch main
 ```
 
-Then in Roblox: paste `afk-monitor.lua` into your executor → **Integrasi** tab → paste the API secret → enable **Hantar ke Web Dashboard** → **Utama** tab → **Mula Laporan**.
+### Using the Roblox script
 
----
+1. Copy `afk-monitor.lua` into Delta Executor, Autoexecute, or any executor supporting `http_request` and `writefile`.
+2. **Integrasi** tab → paste the API secret, enable **Hantar ke Web Dashboard**.
+3. **Utama** tab → **Mula Laporan**.
 
-## Full setup
-
-### 1. Pages project
-
-```bash
-npm install
-npx wrangler pages deploy --project-name afk-monitor --branch main
-```
-
-### 2. KV namespace
-
-```bash
-npx wrangler kv namespace create AFK_KV
-```
-
-Bind it in `wrangler.jsonc` — the variable name **must** be `AFK_KV`:
-
-```jsonc
-"kv_namespaces": [
-  { "binding": "AFK_KV", "id": "<your namespace id>" }
-]
-```
-
-### 3. API secret
-
-```bash
-npx wrangler pages secret put API_SECRET --project-name afk-monitor
-```
-
-### 4. Continuous deployment
-
-`.github/workflows/deploy.yml` deploys on every push to `main` with the repository secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`.
+Settings live in the NextUI config `default` and in `AFKMonitor/afk-monitor.json` on the device. Secrets are never committed.
 
 ---
 
@@ -116,83 +181,67 @@ npx wrangler pages secret put API_SECRET --project-name afk-monitor
 
 ### `POST /api/update`
 
-Header `x-api-key: <API_SECRET>`. New in v3.3: `reset`, `lastDisconnect`, `disconnects`, `serverMaxPlayers`.
+Header `x-api-key: <API_SECRET>`. Writes `/players/<sanitizedName>` on Firebase (read → patch).
 
 ```json
 {
   "player": "RyuDev", "userId": 1234567, "displayName": "RyuDev",
   "avatarUrl": "https://tr.rbxcdn.com/.../AvatarHeadshot/Png/noFilter",
   "gameIconUrl": "https://tr.rbxcdn.com/.../Image/Png/noFilter",
-  "status": "offline",
-  "reason": "Kick / disconnect: You have been kicked",
-  "intervalMin": 10,
-  "game": "Blox Fruits", "type": "Anime / RPG",
+  "status": "offline", "reason": "Kick / disconnect: You have been kicked",
+  "intervalMin": 10, "game": "Blox Fruits", "type": "Anime / RPG",
   "duration": "1j 20m 05s", "durationSec": 4805, "startedAt": 1757385000,
   "ping": 82, "pingMs": 82, "fps": 58, "serverPlayers": 14, "serverMaxPlayers": 40,
   "antiAfk": 6, "autoClick": true, "autoRejoin": true,
   "stats": "Level: 2400", "statGains": "Level: 2400 (+12)",
   "lastDisconnect": "Keluar daripada permainan / Disconnect (2026-12-09 22:14:03 UTC)",
-  "disconnects": 4,
-  "reset": false,
+  "disconnects": 4, "reset": false, "sessionNonce": "1757385000",
   "placeId": 2753915549, "gameId": 994732206
 }
 ```
 
-- `durationSec: 0` is honoured exactly — it is never replaced by the stored duration.
-- `reset: true` zeroes the record, closes it (`endedAt`) and stores the reason.
-- Identical payloads **skip the KV write** and answer with `"skipped": true`, which protects the 1,000 writes/day free-tier budget.
-- Image URLs are accepted only from Roblox CDNs.
+- `durationSec: 0` is honoured exactly — never replaced by the stored duration.
+- `reset: true` zeroes the record, clears gains, closes it (`endedAt`) and stores the reason.
+- Identical payloads **skip the write** and answer with `"skipped": true`.
+- Player names are sanitized for Firebase keys (`. # $ [ ] /` → `_`); the original name is kept in `player`.
 
 ### `GET /api/status`
 
-`Cache-Control: no-store`. Online accounts first, then by most recent report. Adds a `disconnects` total.
+`Cache-Control: no-store`. Reads `/players.json`, drops records older than 24 h, sorts online first then by latest `updatedAt`, and reports `online` / `offline` / `disconnects` / `expired` / `backend`.
 
 ### `DELETE /api/delete?player=<name>`
 
-Header `x-api-key: <API_SECRET>`.
+Header `x-api-key: <API_SECRET>`. Deletes `/players/<sanitizedName>`.
 
 ---
 
 ## Tuning guide
 
-**`ANTI_AFK_COOLDOWN` (default 60 s).** The cooldown is the whole fix for the disconnects. Roblox raises `Idled` once per idle period, but an executor that reacts to every event can end up pressing the idle button many times per minute. Start at **60 s**; if your game still kicks, raise it to **120–180 s**. If you never get kicked, you can drop to **30 s**. It is a slider in **Automasi → Cooldown Anti-AFK**, so you can tune it live on the phone.
+**`ANTI_AFK_COOLDOWN` (default 60 s).** The cooldown is the whole fix for the disconnects. Start at **60 s**; raise to **120–180 s** if you still get kicked; drop to **30 s** if you never do. Slider: **Automasi → Cooldown Anti-AFK**.
 
-**Report interval vs KV free tier.** Cloudflare KV allows **1,000 writes/day** on the free plan, and every report is one write. With a 10-minute interval one account writes ~144 times/day — fine. Two accounts at 10 minutes ≈ 288 writes/day. Three or more accounts need **15–30 minutes**, or enable **Battery Saver** (which doubles the interval automatically) and the API's duplicate-write skip. If you are near the limit, raise **Selang Laporan** and switch off reports you do not need.
+**Report interval vs Firebase.** One report = one RTDB write. At a 10-minute interval a single account writes ~144 times/day. Three accounts ≈ 432 writes/day — fine for RTDB, and the free Spark plan is far more generous than the old KV write cap. Still, enable **Battery Saver** (doubles the interval) on mobile.
 
-**Webhook live-edit mode.** Turn **Edit Mesej Status (Anti-Spam)** on when the channel gets noisy: the first periodic report posts a message and remembers its id, every later periodic report `PATCH@@es that same message, and critical events (disconnect, kick, daily summary) always post a new message so push notifications still fire. Leave it off if you want a full audit trail in the channel.
+**Dashboard refresh interval.** The dashboard polls the Pages Function every 10 s (`REFRESH_MS` in `public/index.html`). Raise it to 15–30 s if you run many dashboards — that is what drives Firebase download traffic.
 
-**Ping warning.** The ping warning fires above **250 ms** with a 5-minute cooldown so a bad server does not flood the channel. Raise both thresholds for mobile data, or turn **Amaran Ping Tinggi** off.
+**Webhook live-edit mode.** Turn **Edit Mesej Status (Anti-Spam)** on when the channel gets noisy: the first periodic report posts a message and remembers its id, later periodic reports `PATCH@@ that message, and critical events always post a new message so push notifications still fire.
 
-**Critical ping id.** The Discord ping id field accepts a raw user id (`123456789012345678`) or a role id (`<@&123456789012345678>`). It is attached **only** to critical alerts — disconnect, kick, watchdog degraded.
-
----
-
-## Technical notes
-
-**Offline rule.** An account is offline when the client sent `status: "offline"` or when it has been silent for more than `max(3, intervalMin × 1.5 + 1)` minutes. API and dashboard use the same formula.
-
-**Countdown anchor.** Online timers come from the session start time (or `durationSec + updatedAt` for older clients) and tick every second. Offline cards are frozen on their final duration.
-
-**Indexing.** `/api/status` merges `index:players` with the KV key list, so new accounts appear immediately instead of waiting for the edge-cached list.
-
-**Security.** The API secret is a Pages secret, never in the repo. Mutating endpoints require the `x-api-key` header. The dashboard admin key lives in the browser's `localStorage` only. Every rendered value is HTML-escaped and image URLs are restricted to Roblox CDNs.
-
-**No anti-cheat bypass.** The client only keeps the avatar idle and reports telemetry. It does not hook, patch or evade any detection.
+**Ping warning.** Fires above **250 ms** with a 5-minute cooldown. The Discord ping id is attached **only** to critical alerts.
 
 ---
 
-## Testing checklist (Delta Android)
+## Testing checklist (Delta Android + Firebase + Discord + Pages)
 
-1. Paste the client, open **Integrasi**, paste the API secret, enable the dashboard toggle.
-2. **Utama → Mula Laporan**: the card appears in seconds and the counter ticks.
-3. **Utama → Reset Sesi**: the dashboard counter drops to 0 immediately and the card shows the reset reason.
-4. Leave the game idle for ~2 minutes: the anti-AFK counter rises by **1**, not by several (cooldown works).
-5. Get kicked / disconnect: the dashboard flips to OFFLINE within seconds, the banner shows the real Roblox message and the rotation counter increases.
-6. **Uji Webhook Discord**: the toast reports the exact HTTP status (`200` for a normal webhook, `204` when Discord answers without a body, the raw error code otherwise).
-7. Enable **Edit Mesej Status**: the first periodic report creates a message, the next one edits it (check the message timestamp), a disconnect always creates a new message.
-8. **Automasi → Server Hop**: the client joins another public server of the same game.
-9. Stop the session: the daily summary shows the total time, anti-AFK count and disconnects.
-10. Watchdog: block the network, wait for three reports → the UI shows **Degraded** and an amber embed is sent.
+1. **Integrasi** → paste the API secret, enable the dashboard toggle. **Utama → Mula Laporan** → the card appears in seconds.
+2. Toolbar badge shows **Firebase RTDB** once `FIREBASE_DB_URL` is set (it shows **Cloudflare KV** while the fallback is active).
+3. **Utama → Reset Sesi** → the dashboard timer snaps to `0j 00m 00s` immediately.
+4. Idle ~2 minutes → the anti-AFK counter rises by **1**, not several (cooldown proven).
+5. Get kicked → the dashboard flips OFFLINE within seconds with the **real Roblox message** and the rotation counter increases.
+6. **Uji Webhook Discord** → the toast shows the exact HTTP status (`200`/`204` or the raw error code).
+7. **Edit Mesej Status** on → the first periodic report creates a message, the next one edits it, a disconnect creates a new one.
+8. **Server Hop** → the client joins another public server of the same game.
+9. Stop the session → the daily summary shows total time, anti-AFK count and disconnects.
+10. Block the network → after three reports the UI shows **Degraded** and an amber embed is sent.
+11. Firebase console → **Realtime Database → Data** shows `/players/<name>` updating live, and the rules reject an unauthenticated read.
 
 ---
 

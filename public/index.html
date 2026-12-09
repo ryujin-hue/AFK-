@@ -240,6 +240,19 @@ select.input {
   display: inline-flex; align-items: center; gap: 6px;
 }
 .next-refresh b { color: var(--ice); font-weight: 500; }
+.backend-tag {
+  padding: 4px 9px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--slate-2);
+  font-family: var(--mono);
+  font-size: 9px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--dim);
+}
+.backend-tag.is-firebase { color: var(--lime); border-color: rgba(184, 255, 59, 0.4); }
+.backend-tag.is-kv { color: var(--amber); border-color: rgba(255, 176, 32, 0.4); }
 
 .admin-key {
   display: none;
@@ -638,7 +651,8 @@ select.input {
       <option value="name">Susun: Nama A-Z</option>
     </select>
 
-    <div class="next-refresh">Muat semula dalam <b id="countdown">15s</b></div>
+    <span class="backend-tag" id="backendTag" title="Sumber data">MENYAMBUNG</span>
+    <div class="next-refresh">Muat semula dalam <b id="countdown">10s</b></div>
 
     <div class="admin-key" id="adminKey">
       <input type="password" id="adminInput" placeholder="API_SECRET (untuk padam akaun)" autocomplete="off" />
@@ -672,7 +686,7 @@ select.input {
 (function () {
   "use strict";
 
-  var REFRESH_MS = 15000;
+  var REFRESH_MS = 10000;
   var KEY_STORE = "afkmonitor.apikey";
 
   var state = {
@@ -700,6 +714,7 @@ select.input {
     livePill: document.getElementById("livePill"),
     liveText: document.getElementById("liveText"),
     countdown: document.getElementById("countdown"),
+    backendTag: document.getElementById("backendTag"),
     pauseLabel: document.getElementById("pauseLabel"),
     btnPause: document.getElementById("btnPause"),
     btnRefresh: document.getElementById("btnRefresh"),
@@ -792,6 +807,8 @@ select.input {
 
   function elapsedSeconds(p, now) {
     now = now || Date.now();
+    /* Reset / zero-length session: snap the timer back to zero immediately. */
+    if (p.reset === true || Number(p.durationSec) === 0) return 0;
     if (isOffline(p, now)) {
       var frozen = Number(p.durationSec || 0);
       if (frozen > 0) return frozen;
@@ -874,7 +891,7 @@ select.input {
   function fetchStatus(manual) {
     if (state.loading) return Promise.resolve(null);
     state.loading = true;
-    return fetch("/api/status", { headers: { accept: "application/json" }, cache: "no-store" })
+    return fetch("/api/status?t=" + Date.now(), { headers: { accept: "application/json" }, cache: "no-store" })
       .then(function (res) {
         if (!res.ok) throw new Error("HTTP " + res.status);
         return res.json();
@@ -883,6 +900,12 @@ select.input {
         state.players = Array.isArray(data.players) ? data.players : [];
         state.countdown = REFRESH_MS / 1000;
         setLive("online");
+
+        if (el.backendTag) {
+          var isFirebase = data.backend === "firebase";
+          el.backendTag.textContent = isFirebase ? "Firebase RTDB" : "Cloudflare KV";
+          el.backendTag.className = "backend-tag " + (isFirebase ? "is-firebase" : "is-kv");
+        }
         detectAlerts();
         render();
         if (manual) {

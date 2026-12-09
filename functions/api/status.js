@@ -2,15 +2,16 @@
  * GET /api/status
  * Cache-Control: no-store
  *
- * Returns every tracked player. Online accounts come first, then the most
- * recent report. The offline rule matches the dashboard exactly:
+ * Reads /players.json from Firebase Realtime Database, drops records older than
+ * 24 hours, and sorts online accounts first, then by the most recent report.
+ * The offline rule matches the dashboard exactly:
  *   offline = status === "offline" OR silent for more than
  *             max(3, intervalMin * 1.5 + 1) minutes.
  */
 
-const KV_PREFIX = "player:";
-const INDEX_KEY = "index:players";
-const PAGE_LIMIT = 1000;
+import { backendName, listPlayers } from "../_lib/store.js";
+
+const MAX_AGE_MS = 24 * 60 * 60 * 1000;
 
 const json = (body, status) =>
   new Response(JSON.stringify(body), {
@@ -24,59 +25,26 @@ const json = (body, status) =>
 export async function onRequestGet(context) {
   const { env } = context;
 
-  if (!env.AFK_KV) {
-    return json({ ok: false, error: "KV binding AFK_KV is missing.", players: [] }, 500);
-  }
-
-  const names = new Set();
-
+  let raw = {};
   try {
-    const index = await env.AFK_KV.get(INDEX_KEY, "json");
-    if (Array.isArray(index)) {
-      for (const entry of index) {
-        if (entry && typeof entry.name === "string" && entry.name) {
-          names.add(entry.name);
-        }
-      }
-    }
+    raw = await listPlayers(env);
   } catch (err) {
-    /* index is optional; the KV key list below still works without it */
-  }
-
-  try {
-    let cursor = undefined;
-    for (;;) {
-      const page = await env.AFK_KV.list({ prefix: KV_PREFIX, cursor, limit: PAGE_LIMIT });
-      const keys = page.keys || [];
-
-      for (const item of keys) {
-        names.add(String(item.name).slice(KV_PREFIX.length));
-      }
-
-      if (page.list_complete || !page.cursor) break;
-      cursor = page.cursor;
-    }
-  } catch (err) {
-    return json({ ok: false, error: "Failed to read KV: " + String(err), players: [] }, 500);
-  }
-
-  const players = [];
-
-  try {
-    const values = await Promise.all(
-      Array.from(names).map((name) => env.AFK_KV.get(KV_PREFIX + name, "json"))
-    );
-
-    for (const value of values) {
-      if (value && typeof value === "object" && value.player) {
-        players.push(value);
-      }
-    }
-  } catch (err) {
-    return json({ ok: false, error: "Failed to read KV: " + String(err), players: [] }, 500);
+    return json({ ok: false, error: "Read failed: " + String(err), players: [] }, 502);
   }
 
   const now = Date.now();
+  const players = [];
+  let expired = 0;
+
+  for (const value of Object.values(raw || {})) {
+    if (!value || typeof value !== "object" || !value.player) continue;
+    const updatedAt = Number(value.updatedAt) || 0;
+    if (updatedAt && now - updatedAt > MAX_AGE_MS) {
+      expired += 1;
+      continue;
+    }
+    players.push(value);
+  }
 
   const isOffline = (p) => {
     if (!p) return true;
@@ -99,7 +67,9 @@ export async function onRequestGet(context) {
     online: players.filter((p) => !isOffline(p)).length,
     offline: players.filter((p) => isOffline(p)).length,
     disconnects: players.reduce((sum, p) => sum + (Number(p.disconnects) || 0), 0),
-    serverTime: Date.now(),
+    expired,
+    backend: backendName(env),
+    serverTime: now,
     players,
   });
 }

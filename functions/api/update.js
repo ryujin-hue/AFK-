@@ -4,25 +4,22 @@
  *
  * Body: {
  *   player, userId, avatarUrl, gameIconUrl, status, reason, intervalMin,
- *   game, type, duration, durationSec, ping, pingMs, fps, serverPlayers,
- *   serverMaxPlayers, antiAfk, autoClick, autoRejoin, stats, statGains,
- *   lastDisconnect, disconnects, reset, placeId, gameId
+ *   game, type, duration, durationSec, startedAt, ping, pingMs, fps,
+ *   serverPlayers, serverMaxPlayers, antiAfk, autoClick, autoRejoin,
+ *   stats, statGains, lastDisconnect, disconnects, reset, sessionNonce,
+ *   placeId, gameId
  * }
  *
- * status     : "online" | "offline". "offline" freezes the record and stamps endedAt.
- * reason     : why the client went offline (kick, disconnect, manual stop...).
- * durationSec: session length in seconds. 0 is a valid value (session reset) and is
- *              NEVER replaced by a previously stored duration.
- * reset      : true when the user pressed Reset - the record is zeroed and closed.
- *
- * Records live in KV under "player:<name>" with a 24h TTL, and every player is
- * also registered in "index:players" so a new card shows up immediately.
+ * Storage: Firebase Realtime Database (Spark plan) under
+ *   /players/<sanitizedPlayerName>
+ * The record is read first, then patched, so a "reset" can zero the session
+ * without inheriting the previous duration.
  */
 
-const KV_PREFIX = "player:";
-const INDEX_KEY = "index:players";
+import { backendName, readPlayer, sanitizeKey, writePlayer } from "../_lib/store.js";
+
 const HISTORY_MAX = 10;
-const TTL_SECONDS = 86400;
+const MAX_AGE_MS = 24 * 60 * 60 * 1000;
 
 const json = (body, status) =>
   new Response(JSON.stringify(body), {
@@ -44,37 +41,17 @@ const cleanText = (value, fallback, maxLength) => {
   return text.slice(0, maxLength || 200);
 };
 
-/* Only trust image URLs from Roblox CDNs. */
 const safeImageUrl = (value) => {
   const url = String(value == null ? "" : value).trim();
   if (!url) return "";
   if (!/^https:\/\//i.test(url)) return "";
   if (!/(thumbnails\.roblox\.com|tr\.rbxcdn\.com|www\.roblox\.com|rbxcdn\.com)/i.test(url)) return "";
-  return url.slice(0, 500);
+  return url.slice(0, 300);
 };
-
-async function readIndex(env) {
-  try {
-    const data = await env.AFK_KV.get(INDEX_KEY, "json");
-    if (!Array.isArray(data)) return [];
-    return data.filter((entry) => entry && typeof entry.name === "string");
-  } catch (err) {
-    return [];
-  }
-}
-
-async function writeIndex(env, entries) {
-  await env.AFK_KV.put(INDEX_KEY, JSON.stringify(entries), {
-    expirationTtl: TTL_SECONDS,
-  });
-}
 
 export async function onRequestPost(context) {
   const { request, env } = context;
 
-  if (!env.AFK_KV) {
-    return json({ ok: false, error: "KV binding AFK_KV is missing." }, 500);
-  }
   if (!env.API_SECRET) {
     return json({ ok: false, error: "API_SECRET is not set." }, 500);
   }
@@ -99,34 +76,37 @@ export async function onRequestPost(context) {
     return json({ ok: false, error: "Field 'player' is required." }, 400);
   }
 
-  const key = KV_PREFIX + player;
+  const key = sanitizeKey(player);
   const now = Date.now();
   const isReset = payload.reset === true || payload.reset === "true";
 
   let previous = null;
   try {
-    previous = await env.AFK_KV.get(key, "json");
+    previous = await readPlayer(env, key);
   } catch (err) {
-    previous = null;
+    return json({ ok: false, error: "Read failed: " + String(err) }, 502);
   }
 
   const status = isReset ? "offline" : payload.status === "offline" ? "offline" : "online";
   const reason = cleanText(payload.reason, "", 200);
 
-  /* durationSec 0 is meaningful (reset) - never fall back to the stored value. */
+  /* durationSec 0 is a real value (reset / fresh session) and is never replaced
+     by the stored duration. Only a missing field falls back. */
   let durationSec = Math.max(0, Math.floor(toNumber(payload.durationSec, 0)));
   let duration = cleanText(payload.duration, "0j 0m 0s", 32);
   let startedAt = toNumber(payload.startedAt, 0);
+  let statGains = cleanText(payload.statGains, "", 400);
 
   if (isReset) {
     durationSec = 0;
     duration = "0j 0m 0s";
     startedAt = 0;
+    statGains = "";
   } else if (payload.durationSec === undefined || payload.durationSec === null) {
-    /* Older clients do not send durationSec: keep whatever was stored. */
     durationSec = previous && typeof previous.durationSec === "number" ? previous.durationSec : 0;
     duration = previous && previous.duration ? previous.duration : duration;
     startedAt = previous && previous.startedAt ? previous.startedAt : startedAt;
+    statGains = previous && previous.statGains ? previous.statGains : statGains;
   }
 
   let history = [];
@@ -144,6 +124,7 @@ export async function onRequestPost(context) {
 
   const record = {
     player,
+    key,
     userId: toNumber(payload.userId, 0),
     displayName: cleanText(payload.displayName, player, 64),
     avatarUrl: safeImageUrl(payload.avatarUrl),
@@ -165,10 +146,11 @@ export async function onRequestPost(context) {
     autoClick: Boolean(payload.autoClick),
     autoRejoin: Boolean(payload.autoRejoin),
     stats: cleanText(payload.stats, "", 400),
-    statGains: cleanText(payload.statGains, "", 400),
+    statGains,
     lastDisconnect: cleanText(payload.lastDisconnect, "", 240),
     disconnects: Math.max(0, Math.floor(toNumber(payload.disconnects, 0))),
     reset: isReset,
+    sessionNonce: cleanText(payload.sessionNonce, "", 40),
     placeId: toNumber(payload.placeId, 0),
     gameId: toNumber(payload.gameId, 0),
     updatedAt: now,
@@ -176,7 +158,7 @@ export async function onRequestPost(context) {
     history,
   };
 
-  /* Jimpat write KV jika tiada apa-apa yang berubah (hemat 1,000 write/hari). */
+  /* Skip the write when nothing changed - protects write budgets. */
   if (previous && !isReset) {
     const same =
       previous.status === record.status &&
@@ -186,46 +168,33 @@ export async function onRequestPost(context) {
       previous.fps === record.fps &&
       previous.antiAfk === record.antiAfk;
     if (same) {
-      previous.updatedAt = now;
-      previous.history = history;
       return json({
         ok: true,
         player,
         status,
         updatedAt: now,
         skipped: true,
-        note: "Tiada perubahan - write KV dilangkau.",
+        backend: backendName(env),
       });
     }
   }
 
   try {
-    await env.AFK_KV.put(key, JSON.stringify(record), {
-      expirationTtl: TTL_SECONDS,
-    });
+    await writePlayer(env, key, record);
   } catch (err) {
-    return json({ ok: false, error: "Failed to write to KV: " + String(err) }, 500);
-  }
-
-  try {
-    const index = await readIndex(env);
-    const fresh = index.filter(
-      (entry) => entry.name !== player && Number(entry.updatedAt || 0) > now - TTL_SECONDS * 1000
-    );
-    fresh.push({ name: player, updatedAt: now });
-    await writeIndex(env, fresh);
-  } catch (err) {
-    /* The index is only an accelerator: the KV key list still works without it. */
+    return json({ ok: false, error: "Write failed: " + String(err) }, 502);
   }
 
   return json({
     ok: true,
     player,
+    key,
     status,
     reset: isReset,
     updatedAt: now,
     endedAt: record.endedAt,
     historySize: history.length,
+    backend: backendName(env),
   });
 }
 
