@@ -1,696 +1,622 @@
 <!DOCTYPE html>
-<html lang="ms">
+<html lang="en">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="theme-color" content="#070913" />
-<title>AFK Monitor — Papan Pemantau</title>
+<meta name="color-scheme" content="dark" />
+<meta name="description" content="AFK Monitor — live dashboard for Roblox AFK sessions: real-time duration, ping, anti-AFK counters and game-specific stats." />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<meta name="apple-mobile-web-app-title" content="AFK Monitor" />
+<meta name="application-name" content="AFK Monitor" />
+<meta property="og:title" content="AFK Monitor" />
+<meta property="og:description" content="Live Roblox AFK monitoring dashboard." />
+<meta property="og:type" content="website" />
+<title>AFK Monitor — Live AFK Dashboard</title>
+
+<link rel="manifest" href="/manifest.webmanifest" />
+<link rel="icon" href="/icons/favicon.png" sizes="32x32" />
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;900&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
 <style>
-  :root {
-    --bg: #070913;
-    --bg-2: #0b0f1e;
-    --cyan: #00f5ff;
-    --purple: #a855f7;
-    --emerald: #22c55e;
-    --amber: #f59e0b;
-    --red: #ef4444;
-    --text: #e9edf7;
-    --sub: #93a0bd;
-    --glass: rgba(16, 21, 38, 0.62);
-    --glass-2: rgba(22, 28, 48, 0.72);
-    --line: rgba(120, 150, 220, 0.18);
-    --radius: 18px;
-    --shadow: 0 18px 50px rgba(2, 6, 20, 0.55);
-  }
-
-  * { box-sizing: border-box; }
-
-  html, body { margin: 0; padding: 0; }
-
-  body {
-    min-height: 100vh;
-    background: var(--bg);
-    color: var(--text);
-    font-family: "Plus Jakarta Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
-    font-size: 15px;
-    line-height: 1.5;
-    -webkit-font-smoothing: antialiased;
-    overflow-x: hidden;
-  }
-
-  /* ---------- Latar neon ---------- */
-  .backdrop {
-    position: fixed;
-    inset: 0;
-    z-index: -2;
-    pointer-events: none;
-    background:
-      radial-gradient(900px 600px at 8% -10%, rgba(0, 245, 255, 0.20), transparent 60%),
-      radial-gradient(800px 620px at 95% 0%, rgba(168, 85, 247, 0.22), transparent 62%),
-      radial-gradient(900px 700px at 50% 110%, rgba(34, 197, 94, 0.14), transparent 65%),
-      linear-gradient(180deg, #070913 0%, #080b17 55%, #06080f 100%);
-  }
-
-  .backdrop::after {
-    content: "";
-    position: absolute;
-    inset: 0;
-    background-image:
-      linear-gradient(rgba(120, 160, 255, 0.055) 1px, transparent 1px),
-      linear-gradient(90deg, rgba(120, 160, 255, 0.055) 1px, transparent 1px);
-    background-size: 54px 54px;
-    mask-image: radial-gradient(circle at 50% 20%, #000 0%, transparent 85%);
-    -webkit-mask-image: radial-gradient(circle at 50% 20%, #000 0%, transparent 85%);
-  }
-
-  /* ---------- Bingkai utama ---------- */
-  .shell {
-    max-width: 1240px;
-    margin: 0 auto;
-    padding: 22px 16px 64px;
-  }
-
-  header.top {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 14px;
-    align-items: center;
-    justify-content: space-between;
-    padding: 16px 18px;
-    border-radius: var(--radius);
-    background: var(--glass);
-    border: 1px solid var(--line);
-    backdrop-filter: blur(16px);
-    -webkit-backdrop-filter: blur(16px);
-    box-shadow: var(--shadow);
-    position: relative;
-    overflow: hidden;
-  }
-
-  header.top::before {
-    content: "";
-    position: absolute;
-    inset: 0 auto auto 0;
-    width: 100%;
-    height: 1px;
-    background: linear-gradient(90deg, transparent, var(--cyan), var(--purple), transparent);
-    opacity: 0.85;
-  }
-
-  .brand { display: flex; align-items: center; gap: 12px; min-width: 0; }
-
-  .brand .mark {
-    width: 44px; height: 44px;
-    border-radius: 14px;
-    display: grid; place-items: center;
-    background: linear-gradient(135deg, rgba(0, 245, 255, 0.22), rgba(168, 85, 247, 0.28));
-    border: 1px solid rgba(0, 245, 255, 0.4);
-    box-shadow: 0 0 24px rgba(0, 245, 255, 0.28);
-    flex: 0 0 auto;
-  }
-
-  .brand .mark svg { width: 24px; height: 24px; }
-
-  .brand h1 {
-    font-family: "Orbitron", sans-serif;
-    font-size: 19px;
-    letter-spacing: 0.06em;
-    margin: 0;
-    text-transform: uppercase;
-    background: linear-gradient(92deg, #fff, var(--cyan) 55%, var(--purple));
-    -webkit-background-clip: text;
-    background-clip: text;
-    -webkit-text-fill-color: transparent;
-  }
-
-  .brand p { margin: 2px 0 0; font-size: 12px; color: var(--sub); }
-
-  .top-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-
-  .live {
-    display: inline-flex; align-items: center; gap: 8px;
-    padding: 7px 12px;
-    border-radius: 999px;
-    font-size: 12px;
-    font-weight: 600;
-    color: var(--emerald);
-    background: rgba(34, 197, 94, 0.10);
-    border: 1px solid rgba(34, 197, 94, 0.35);
-    letter-spacing: 0.04em;
-  }
-
-  .live .dot {
-    width: 8px; height: 8px; border-radius: 50%;
-    background: var(--emerald);
-    box-shadow: 0 0 10px var(--emerald);
-    animation: pulse 1.8s ease-in-out infinite;
-  }
-
-  .live.paused { color: var(--amber); background: rgba(245, 158, 11, 0.1); border-color: rgba(245, 158, 11, 0.4); }
-  .live.paused .dot { background: var(--amber); box-shadow: 0 0 10px var(--amber); animation: none; }
-
-  @keyframes pulse {
-    0%, 100% { opacity: 1; transform: scale(1); }
-    50% { opacity: 0.35; transform: scale(0.82); }
-  }
-
-  /* ---------- Butang ---------- */
-  button, .btn {
-    font-family: inherit;
-    font-size: 13px;
-    font-weight: 600;
-    color: var(--text);
-    padding: 9px 14px;
-    border-radius: 12px;
-    border: 1px solid var(--line);
-    background: rgba(255, 255, 255, 0.04);
-    cursor: pointer;
-    transition: transform 0.14s ease, box-shadow 0.2s ease, border-color 0.2s ease, background 0.2s ease;
-    -webkit-tap-highlight-color: transparent;
-  }
-
-  button:hover, .btn:hover {
-    border-color: rgba(0, 245, 255, 0.5);
-    box-shadow: 0 0 18px rgba(0, 245, 255, 0.18);
-    transform: translateY(-1px);
-  }
-
-  button:active { transform: translateY(0) scale(0.98); }
-
-  button.primary {
-    background: linear-gradient(120deg, rgba(0, 245, 255, 0.22), rgba(168, 85, 247, 0.26));
-    border-color: rgba(0, 245, 255, 0.45);
-  }
-
-  button.ghost { background: transparent; }
-
-  button.danger {
-    color: #ffd9d9;
-    border-color: rgba(239, 68, 68, 0.45);
-    background: rgba(239, 68, 68, 0.12);
-  }
-
-  button.danger:hover { border-color: rgba(239, 68, 68, 0.8); box-shadow: 0 0 18px rgba(239, 68, 68, 0.25); }
-
-  button:disabled { opacity: 0.45; cursor: not-allowed; transform: none; box-shadow: none; }
-
-  /* ---------- KPI ---------- */
-  .kpis {
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 12px;
-    margin-top: 16px;
-  }
-
-  .kpi {
-    padding: 15px 16px;
-    border-radius: var(--radius);
-    background: var(--glass);
-    border: 1px solid var(--line);
-    backdrop-filter: blur(16px);
-    -webkit-backdrop-filter: blur(16px);
-    box-shadow: var(--shadow);
-    position: relative;
-    overflow: hidden;
-  }
-
-  .kpi::after {
-    content: "";
-    position: absolute;
-    right: -30px; top: -30px;
-    width: 90px; height: 90px;
-    border-radius: 50%;
-    background: var(--glow, var(--cyan));
-    opacity: 0.16;
-    filter: blur(18px);
-  }
-
-  .kpi .label {
-    font-size: 11px;
-    letter-spacing: 0.12em;
-    text-transform: uppercase;
-    color: var(--sub);
-    font-weight: 600;
-  }
-
-  .kpi .value {
-    font-family: "Orbitron", sans-serif;
-    font-size: 26px;
-    font-weight: 700;
-    margin-top: 4px;
-    color: var(--tone, var(--text));
-    text-shadow: 0 0 22px rgba(0, 245, 255, 0.28);
-    line-height: 1.15;
-  }
-
-  .kpi .hint { font-size: 11px; color: var(--sub); margin-top: 2px; }
-
-  .kpi.c1 { --glow: var(--cyan); --tone: #c8fbff; }
-  .kpi.c2 { --glow: var(--emerald); --tone: #b6f7cd; }
-  .kpi.c3 { --glow: var(--purple); --tone: #dcc7ff; }
-  .kpi.c4 { --glow: var(--amber); --tone: #ffe1a8; }
-
-  /* ---------- Kawalan ---------- */
-  .controls {
-    margin-top: 16px;
-    padding: 14px;
-    border-radius: var(--radius);
-    background: var(--glass);
-    border: 1px solid var(--line);
-    backdrop-filter: blur(16px);
-    -webkit-backdrop-filter: blur(16px);
-    display: flex;
-    flex-wrap: wrap;
-    gap: 10px;
-    align-items: center;
-  }
-
-  .search {
-    flex: 1 1 220px;
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    padding: 8px 12px;
-    border-radius: 12px;
-    background: rgba(6, 10, 22, 0.7);
-    border: 1px solid var(--line);
-    min-width: 180px;
-  }
-
-  .search svg { width: 16px; height: 16px; opacity: 0.6; flex: 0 0 auto; }
-
-  .search input {
-    flex: 1;
-    background: transparent;
-    border: 0;
-    outline: 0;
-    color: var(--text);
-    font-family: inherit;
-    font-size: 13px;
-    min-width: 0;
-  }
-
-  .search input::placeholder { color: #64748b; }
-
-  .search:focus-within { border-color: rgba(0, 245, 255, 0.55); box-shadow: 0 0 18px rgba(0, 245, 255, 0.15); }
-
-  .pills { display: flex; gap: 6px; flex-wrap: wrap; }
-
-  .pill {
-    padding: 8px 13px;
-    border-radius: 999px;
-    font-size: 12px;
-    font-weight: 600;
-    border: 1px solid var(--line);
-    background: rgba(255, 255, 255, 0.03);
-    color: var(--sub);
-    cursor: pointer;
-    transition: all 0.16s ease;
-  }
-
-  .pill.active {
-    color: #04121a;
-    background: linear-gradient(120deg, var(--cyan), #7dd3fc);
-    border-color: transparent;
-    box-shadow: 0 0 20px rgba(0, 245, 255, 0.4);
-  }
-
-  select {
-    font-family: inherit;
-    font-size: 13px;
-    color: var(--text);
-    padding: 9px 12px;
-    border-radius: 12px;
-    border: 1px solid var(--line);
-    background: rgba(6, 10, 22, 0.7);
-    outline: none;
-    cursor: pointer;
-  }
-
-  select:focus { border-color: rgba(0, 245, 255, 0.5); }
-
-  /* ---------- Grid kad ---------- */
-  .grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(310px, 1fr));
-    gap: 14px;
-    margin-top: 16px;
-  }
-
-  .card {
-    position: relative;
-    padding: 15px;
-    border-radius: var(--radius);
-    background: var(--glass-2);
-    border: 1px solid var(--line);
-    backdrop-filter: blur(16px);
-    -webkit-backdrop-filter: blur(16px);
-    box-shadow: var(--shadow);
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-    transition: border-color 0.2s ease, box-shadow 0.25s ease, transform 0.2s ease;
-    overflow: hidden;
-  }
-
-  .card::before {
-    content: "";
-    position: absolute;
-    inset: 0 auto 0 0;
-    width: 3px;
-    background: linear-gradient(180deg, var(--cyan), var(--purple));
-    opacity: 0.75;
-  }
-
-  .card:hover { transform: translateY(-2px); border-color: rgba(0, 245, 255, 0.4); box-shadow: 0 22px 60px rgba(0, 245, 255, 0.12); }
-
-  .card.offline { border-color: rgba(148, 163, 184, 0.22); }
-  .card.offline::before { background: linear-gradient(180deg, #475569, #1e293b); opacity: 0.7; }
-  .card.offline .avatar, .card.offline .name { opacity: 0.72; }
-
-  .card.warn { border-color: rgba(239, 68, 68, 0.55); box-shadow: 0 0 0 1px rgba(239, 68, 68, 0.2), 0 18px 50px rgba(239, 68, 68, 0.16); }
-  .card.warn::before { background: linear-gradient(180deg, #f87171, #b91c1c); }
-
-  .card-top { display: flex; align-items: center; gap: 11px; }
-
-  .avatar {
-    width: 48px; height: 48px;
-    border-radius: 14px;
-    flex: 0 0 auto;
-    overflow: hidden;
-    background: linear-gradient(135deg, rgba(0, 245, 255, 0.22), rgba(168, 85, 247, 0.3));
-    border: 1px solid rgba(0, 245, 255, 0.35);
-    display: grid; place-items: center;
-    font-family: "Orbitron", sans-serif;
-    font-size: 15px;
-    color: #d7fbff;
-  }
-
-  .avatar img { width: 100%; height: 100%; object-fit: cover; display: block; }
-
-  .who { min-width: 0; flex: 1; }
-
-  .name {
-    font-family: "Orbitron", sans-serif;
-    font-size: 14px;
-    font-weight: 700;
-    letter-spacing: 0.02em;
-    margin: 0;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-
-  .game {
-    font-size: 12px;
-    color: var(--sub);
-    margin: 2px 0 0;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-
-  .badge {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    font-size: 10.5px;
-    font-weight: 700;
-    letter-spacing: 0.07em;
-    text-transform: uppercase;
-    padding: 4px 9px;
-    border-radius: 999px;
-    border: 1px solid transparent;
-    white-space: nowrap;
-  }
-
-  .badge.online { color: #aef9c9; background: rgba(34, 197, 94, 0.14); border-color: rgba(34, 197, 94, 0.4); }
-  .badge.online i { width: 6px; height: 6px; border-radius: 50%; background: var(--emerald); box-shadow: 0 0 8px var(--emerald); animation: pulse 1.6s ease-in-out infinite; display: inline-block; }
-  .badge.offline { color: #cbd5e1; background: rgba(100, 116, 139, 0.16); border-color: rgba(100, 116, 139, 0.4); }
-  .badge.offline i { width: 6px; height: 6px; border-radius: 50%; background: #64748b; display: inline-block; }
-  .badge.type { color: #e3d1ff; background: rgba(168, 85, 247, 0.14); border-color: rgba(168, 85, 247, 0.34); text-transform: none; letter-spacing: 0; font-weight: 600; font-size: 11px; }
-
-  .chip-row { display: flex; flex-wrap: wrap; gap: 6px; }
-
-  .stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-
-  .stat {
-    padding: 8px 10px;
-    border-radius: 11px;
-    background: rgba(6, 10, 22, 0.55);
-    border: 1px solid rgba(120, 150, 220, 0.12);
-  }
-
-  .stat .k { font-size: 10px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--sub); font-weight: 600; }
-  .stat .v { font-family: "Orbitron", sans-serif; font-size: 13.5px; margin-top: 1px; color: #eaf5ff; }
-  .stat .v.ok { color: #a7f3c8; }
-  .stat .v.bad { color: #ffb4b4; }
-  .stat .v.idle { color: #8fa1bd; }
-
-  .spark {
-    padding: 9px 10px 6px;
-    border-radius: 12px;
-    background: rgba(6, 10, 22, 0.5);
-    border: 1px solid rgba(120, 150, 220, 0.12);
-  }
-
-  .spark .head { display: flex; justify-content: space-between; align-items: center; font-size: 10px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--sub); font-weight: 600; }
-  .spark svg { width: 100%; height: 46px; display: block; margin-top: 4px; overflow: visible; }
-
-  .lstats {
-    font-size: 11.5px;
-    color: #b9c6dd;
-    padding: 8px 10px;
-    border-radius: 11px;
-    background: rgba(6, 10, 22, 0.45);
-    border: 1px dashed rgba(120, 150, 220, 0.16);
-    word-break: break-word;
-  }
-
-  .card-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 11.5px; color: var(--sub); flex-wrap: wrap; }
-
-  .foot-right { display: flex; gap: 6px; align-items: center; }
-
-  .link-game {
-    color: var(--cyan);
-    text-decoration: none;
-    font-weight: 600;
-    font-size: 12px;
-    padding: 6px 10px;
-    border-radius: 10px;
-    border: 1px solid rgba(0, 245, 255, 0.35);
-    background: rgba(0, 245, 255, 0.08);
-    white-space: nowrap;
-  }
-
-  .link-game:hover { box-shadow: 0 0 16px rgba(0, 245, 255, 0.3); }
-
-  .mini-del {
-    font-size: 11px;
-    padding: 6px 9px;
-    border-radius: 10px;
-    color: #ffc9c9;
-    border: 1px solid rgba(239, 68, 68, 0.35);
-    background: rgba(239, 68, 68, 0.1);
-  }
-
-  /* ---------- Keadaan kosong & skeleton ---------- */
-  .empty {
-    margin-top: 16px;
-    padding: 44px 20px;
-    text-align: center;
-    border-radius: var(--radius);
-    border: 1px dashed rgba(120, 150, 220, 0.28);
-    background: rgba(12, 17, 32, 0.5);
-    color: var(--sub);
-  }
-
-  .empty h3 { font-family: "Orbitron", sans-serif; color: #dbe7ff; margin: 0 0 6px; font-size: 15px; letter-spacing: 0.04em; }
-  .empty p { margin: 0; font-size: 13px; }
-
-  .skeleton { height: 250px; border-radius: var(--radius); border: 1px solid var(--line); background: linear-gradient(100deg, rgba(20, 26, 44, 0.6) 20%, rgba(34, 44, 70, 0.75) 40%, rgba(20, 26, 44, 0.6) 60%); background-size: 220% 100%; animation: shimmer 1.4s linear infinite; }
-
-  @keyframes shimmer { from { background-position: 120% 0; } to { background-position: -120% 0; } }
-
-  /* ---------- Panel admin ---------- */
-  .admin {
-    margin-top: 16px;
-    padding: 14px;
-    border-radius: var(--radius);
-    background: var(--glass);
-    border: 1px solid rgba(168, 85, 247, 0.35);
-    backdrop-filter: blur(16px);
-    display: flex;
-    flex-wrap: wrap;
-    gap: 10px;
-    align-items: center;
-  }
-
-  .admin.hidden { display: none; }
-
-  .admin input {
-    flex: 1 1 240px;
-    min-width: 160px;
-    font-family: inherit;
-    font-size: 13px;
-    color: var(--text);
-    padding: 9px 12px;
-    border-radius: 11px;
-    background: rgba(6, 10, 22, 0.75);
-    border: 1px solid var(--line);
-    outline: none;
-  }
-
-  .admin input:focus { border-color: rgba(168, 85, 247, 0.6); box-shadow: 0 0 16px rgba(168, 85, 247, 0.2); }
-
-  .admin .note { font-size: 11.5px; color: var(--sub); width: 100%; margin: 0; }
-
-  /* ---------- Toast ---------- */
-  .toasts {
-    position: fixed;
-    right: 14px;
-    bottom: 14px;
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    z-index: 60;
-    max-width: min(360px, calc(100vw - 28px));
-  }
-
-  .toast {
-    padding: 11px 14px;
-    border-radius: 12px;
-    font-size: 12.5px;
-    font-weight: 500;
-    color: #e8f2ff;
-    background: rgba(14, 20, 36, 0.95);
-    border: 1px solid rgba(0, 245, 255, 0.35);
-    box-shadow: 0 12px 34px rgba(0, 0, 0, 0.5);
-    animation: toastIn 0.22s ease;
-    word-break: break-word;
-  }
-
-  .toast.err { border-color: rgba(239, 68, 68, 0.6); color: #ffd7d7; }
-  .toast.ok { border-color: rgba(34, 197, 94, 0.6); color: #cdffdf; }
-
-  @keyframes toastIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
-
-  footer.foot { margin-top: 30px; text-align: center; font-size: 11.5px; color: #5f6c85; letter-spacing: 0.04em; }
-
-  @media (max-width: 980px) {
-    .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  }
-
-  @media (max-width: 560px) {
-    .shell { padding: 14px 12px 56px; }
-    .brand h1 { font-size: 16px; }
-    .kpi .value { font-size: 21px; }
-    .grid { grid-template-columns: 1fr; }
-    .top-actions { width: 100%; }
-    header.top { padding: 14px; }
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    * { animation: none !important; transition: none !important; }
-  }
+:root {
+  --bg: #070913;
+  --bg-2: #0b0f1e;
+  --panel: rgba(16, 22, 40, 0.72);
+  --panel-solid: #101628;
+  --stroke: rgba(148, 163, 184, 0.14);
+  --stroke-strong: rgba(148, 163, 184, 0.26);
+  --cyan: #00f5ff;
+  --purple: #a855f7;
+  --emerald: #22c55e;
+  --amber: #f59e0b;
+  --rose: #fb7185;
+  --text: #e9edf9;
+  --muted: #94a3b8;
+  --dim: #64748b;
+  --radius: 16px;
+  --radius-sm: 10px;
+  --gap: 16px;
+  --font-body: "Plus Jakarta Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-display: "Orbitron", "Plus Jakarta Sans", sans-serif;
+  --shadow: 0 18px 48px rgba(2, 6, 23, 0.55);
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; }
+html { -webkit-text-size-adjust: 100%; }
+
+body {
+  min-height: 100dvh;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-body);
+  font-size: 15px;
+  line-height: 1.45;
+  overflow-x: hidden;
+  -webkit-font-smoothing: antialiased;
+}
+
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: -2;
+  background:
+    radial-gradient(900px 480px at 12% -8%, rgba(0, 245, 255, 0.13), transparent 62%),
+    radial-gradient(760px 420px at 92% 4%, rgba(168, 85, 247, 0.14), transparent 60%),
+    radial-gradient(700px 520px at 50% 110%, rgba(34, 197, 94, 0.08), transparent 62%),
+    linear-gradient(180deg, var(--bg-2), var(--bg) 58%);
+}
+
+body::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: -1;
+  opacity: 0.5;
+  background-image:
+    linear-gradient(rgba(148, 163, 184, 0.045) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(148, 163, 184, 0.045) 1px, transparent 1px);
+  background-size: 44px 44px;
+  mask-image: radial-gradient(circle at 50% 22%, #000 20%, transparent 78%);
+  -webkit-mask-image: radial-gradient(circle at 50% 22%, #000 20%, transparent 78%);
+}
+
+h1, h2, h3 { margin: 0; font-family: var(--font-display); letter-spacing: 0.02em; }
+button, input, select { font-family: inherit; font-size: inherit; color: inherit; }
+button { cursor: pointer; border: 0; background: none; }
+
+/* ---------- Top bar ---------- */
+.topbar {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 14px clamp(14px, 3vw, 32px);
+  padding-top: max(14px, env(safe-area-inset-top));
+  background: rgba(7, 9, 19, 0.78);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border-bottom: 1px solid var(--stroke);
+}
+
+.brand { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.logo {
+  width: 42px; height: 42px;
+  display: grid; place-items: center;
+  border-radius: 12px;
+  border: 1px solid rgba(0, 245, 255, 0.32);
+  background: linear-gradient(160deg, rgba(0, 245, 255, 0.14), rgba(168, 85, 247, 0.12));
+  box-shadow: 0 0 26px rgba(0, 245, 255, 0.18);
+  flex: none;
+}
+.logo svg { width: 24px; height: 24px; }
+.brand h1 { font-size: 19px; font-weight: 900; letter-spacing: 0.09em; }
+.brand p { margin: 2px 0 0; font-size: 11px; color: var(--dim); letter-spacing: 0.14em; text-transform: uppercase; }
+
+.topbar-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+.live-pill {
+  display: inline-flex; align-items: center; gap: 8px;
+  padding: 7px 13px;
+  border-radius: 999px;
+  border: 1px solid rgba(34, 197, 94, 0.32);
+  background: rgba(34, 197, 94, 0.1);
+  color: #86efac;
+  font-size: 11px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase;
+}
+.live-pill .dot {
+  width: 7px; height: 7px; border-radius: 50%;
+  background: var(--emerald);
+  box-shadow: 0 0 0 0 rgba(34, 197, 94, 0.65);
+  animation: pulse 2.2s infinite;
+}
+.live-pill.paused { border-color: rgba(245, 158, 11, 0.35); background: rgba(245, 158, 11, 0.1); color: #fcd34d; }
+.live-pill.paused .dot { background: var(--amber); animation: none; }
+.live-pill.offline { border-color: rgba(251, 113, 133, 0.35); background: rgba(251, 113, 133, 0.1); color: #fda4af; }
+.live-pill.offline .dot { background: var(--rose); animation: none; }
+@keyframes pulse {
+  0% { box-shadow: 0 0 0 0 rgba(34, 197, 94, 0.6); }
+  70% { box-shadow: 0 0 0 9px rgba(34, 197, 94, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(34, 197, 94, 0); }
+}
+
+.btn {
+  display: inline-flex; align-items: center; gap: 7px;
+  padding: 8px 14px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--stroke-strong);
+  background: rgba(148, 163, 184, 0.07);
+  color: var(--text);
+  font-size: 13px; font-weight: 600;
+  transition: background 0.22s ease, border-color 0.22s ease, transform 0.22s ease, color 0.22s ease;
+  white-space: nowrap;
+}
+.btn:hover { background: rgba(148, 163, 184, 0.14); border-color: rgba(0, 245, 255, 0.42); }
+.btn:active { transform: translateY(1px); }
+.btn.accent {
+  border-color: rgba(0, 245, 255, 0.45);
+  background: linear-gradient(135deg, rgba(0, 245, 255, 0.18), rgba(168, 85, 247, 0.18));
+  color: #d9fbff;
+}
+.btn.accent:hover { box-shadow: 0 0 22px rgba(0, 245, 255, 0.22); }
+.btn.ghost { background: transparent; }
+.btn[hidden] { display: none; }
+.btn .ico { width: 15px; height: 15px; flex: none; }
+
+/* ---------- Layout ---------- */
+main {
+  width: min(1320px, 100%);
+  margin: 0 auto;
+  padding: clamp(16px, 2.6vw, 28px) clamp(14px, 3vw, 32px) 72px;
+  padding-bottom: max(72px, env(safe-area-inset-bottom));
+}
+
+/* ---------- KPI row ---------- */
+.kpis {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(178px, 1fr));
+  gap: var(--gap);
+  margin-bottom: var(--gap);
+}
+.kpi {
+  position: relative;
+  overflow: hidden;
+  padding: 16px 18px;
+  border-radius: var(--radius);
+  border: 1px solid var(--stroke);
+  background: var(--panel);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  box-shadow: var(--shadow);
+}
+.kpi::after {
+  content: "";
+  position: absolute; inset: 0 0 auto 0; height: 2px;
+  background: linear-gradient(90deg, var(--accent, var(--cyan)), transparent 72%);
+  opacity: 0.75;
+}
+.kpi .k {
+  display: block;
+  font-size: 10px; font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase;
+  color: var(--dim);
+}
+.kpi .v {
+  display: block;
+  margin-top: 6px;
+  font-family: var(--font-display);
+  font-size: clamp(22px, 3.4vw, 30px);
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  color: var(--accent, var(--text));
+}
+.kpi .s { display: block; margin-top: 3px; font-size: 11px; color: var(--dim); }
+.kpi.cyan { --accent: var(--cyan); }
+.kpi.purple { --accent: var(--purple); }
+.kpi.emerald { --accent: var(--emerald); }
+.kpi.amber { --accent: var(--amber); }
+.kpi.rose { --accent: var(--rose); }
+
+/* ---------- Toolbar ---------- */
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 12px;
+  margin-bottom: var(--gap);
+  border-radius: var(--radius);
+  border: 1px solid var(--stroke);
+  background: var(--panel);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
+.search {
+  position: relative;
+  flex: 1 1 260px;
+  min-width: 200px;
+}
+.search input {
+  width: 100%;
+  padding: 10px 14px 10px 38px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--stroke-strong);
+  background: rgba(2, 6, 23, 0.55);
+  outline: none;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+.search input:focus { border-color: rgba(0, 245, 255, 0.55); box-shadow: 0 0 0 3px rgba(0, 245, 255, 0.12); }
+.search svg { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); width: 15px; height: 15px; opacity: 0.5; }
+
+.chips { display: flex; gap: 7px; flex-wrap: wrap; align-items: center; }
+.chip {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--stroke-strong);
+  background: rgba(148, 163, 184, 0.06);
+  color: var(--muted);
+  font-size: 12px; font-weight: 600;
+  transition: all 0.22s ease;
+}
+.chip:hover { color: var(--text); border-color: rgba(0, 245, 255, 0.4); }
+.chip.on { background: rgba(0, 245, 255, 0.14); border-color: rgba(0, 245, 255, 0.5); color: #b9f7ff; }
+.chip .dotc { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+
+.select {
+  padding: 9px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--stroke-strong);
+  background: rgba(2, 6, 23, 0.55);
+  outline: none;
+  font-size: 13px;
+}
+.switch {
+  display: inline-flex; align-items: center; gap: 9px;
+  font-size: 13px; font-weight: 600; color: var(--muted);
+  cursor: pointer; user-select: none;
+}
+.switch input { position: absolute; opacity: 0; pointer-events: none; }
+.switch .track {
+  width: 38px; height: 21px; border-radius: 999px;
+  background: rgba(148, 163, 184, 0.22);
+  border: 1px solid var(--stroke-strong);
+  position: relative;
+  transition: background 0.22s ease;
+}
+.switch .track::after {
+  content: ""; position: absolute; top: 2px; left: 2px;
+  width: 15px; height: 15px; border-radius: 50%;
+  background: #cbd5e1;
+  transition: transform 0.22s ease, background 0.22s ease;
+}
+.switch input:checked + .track { background: rgba(0, 245, 255, 0.35); }
+.switch input:checked + .track::after { transform: translateX(17px); background: var(--cyan); }
+.switch input:focus-visible + .track { box-shadow: 0 0 0 3px rgba(0, 245, 255, 0.16); }
+
+.admin-key {
+  display: none;
+  width: 100%;
+  gap: 10px;
+  align-items: center;
+  padding: 12px;
+  border-radius: var(--radius-sm);
+  border: 1px dashed rgba(0, 245, 255, 0.4);
+  background: rgba(0, 245, 255, 0.06);
+}
+.admin-key.open { display: flex; }
+.admin-key input {
+  flex: 1 1 220px;
+  padding: 9px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--stroke-strong);
+  background: rgba(2, 6, 23, 0.6);
+  outline: none;
+}
+.admin-key input:focus { border-color: rgba(0, 245, 255, 0.5); }
+.admin-note { font-size: 11px; color: var(--dim); }
+
+/* ---------- Player grid ---------- */
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(302px, 1fr));
+  gap: var(--gap);
+}
+.card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 13px;
+  padding: 16px;
+  border-radius: var(--radius);
+  border: 1px solid var(--stroke);
+  background: var(--panel);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  box-shadow: var(--shadow);
+  overflow: hidden;
+  transition: transform 0.25s ease, border-color 0.25s ease, box-shadow 0.25s ease;
+  animation: rise 0.32s ease both;
+}
+@keyframes rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+.card:hover { transform: translateY(-3px); border-color: rgba(0, 245, 255, 0.28); }
+.card::before {
+  content: "";
+  position: absolute; top: 0; left: 0; right: 0; height: 2px;
+  background: linear-gradient(90deg, var(--accent, var(--cyan)), transparent 78%);
+  opacity: 0.9;
+}
+.card.away { --accent: var(--dim); }
+
+.card-top { display: flex; align-items: flex-start; gap: 11px; }
+.avatar {
+  width: 42px; height: 42px; flex: none;
+  display: grid; place-items: center;
+  border-radius: 12px;
+  font-family: var(--font-display);
+  font-weight: 700; font-size: 15px;
+  color: #04121a;
+  background: linear-gradient(140deg, var(--accent, var(--cyan)), rgba(168, 85, 247, 0.85));
+  box-shadow: 0 6px 18px rgba(0, 245, 255, 0.2);
+}
+.who { min-width: 0; flex: 1; }
+.name-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.name-row h3 { font-size: 15px; font-weight: 700; letter-spacing: 0.01em; }
+.tag {
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 10px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase;
+  border: 1px solid color-mix(in srgb, var(--accent, var(--cyan)) 45%, transparent);
+  color: var(--accent, var(--cyan));
+  background: color-mix(in srgb, var(--accent, var(--cyan)) 12%, transparent);
+}
+.sub { margin-top: 3px; font-size: 11.5px; color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.icon-btn {
+  width: 28px; height: 28px; flex: none;
+  display: grid; place-items: center;
+  border-radius: 8px;
+  border: 1px solid var(--stroke);
+  color: var(--dim);
+  background: rgba(148, 163, 184, 0.06);
+  transition: all 0.2s ease;
+}
+.icon-btn:hover { color: #fda4af; border-color: rgba(251, 113, 133, 0.5); background: rgba(251, 113, 133, 0.12); }
+
+.duration {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: var(--radius-sm);
+  border: 1px solid rgba(0, 245, 255, 0.16);
+  background: linear-gradient(120deg, rgba(0, 245, 255, 0.09), rgba(168, 85, 247, 0.07));
+}
+.duration .lab {
+  font-size: 9.5px; font-weight: 700; letter-spacing: 0.18em; text-transform: uppercase;
+  color: var(--muted);
+}
+.duration .val {
+  margin-left: auto;
+  font-family: var(--font-display);
+  font-size: clamp(19px, 2.6vw, 23px);
+  font-weight: 700;
+  color: #b9f7ff;
+  text-shadow: 0 0 22px rgba(0, 245, 255, 0.35);
+  font-variant-numeric: tabular-nums;
+}
+
+.metrics { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+.metric {
+  padding: 9px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--stroke);
+  background: rgba(2, 6, 23, 0.42);
+}
+.metric .k { display: block; font-size: 9px; font-weight: 700; letter-spacing: 0.12em; color: var(--dim); }
+.metric .v { display: block; margin-top: 3px; font-size: 13px; font-weight: 700; font-family: var(--font-display); white-space: nowrap; }
+.metric .v.good { color: var(--emerald); }
+.metric .v.warn { color: var(--amber); }
+.metric .v.bad { color: var(--rose); }
+.metric .v.mute { color: var(--dim); }
+
+.stats { display: flex; gap: 6px; flex-wrap: wrap; }
+.stat {
+  padding: 4px 9px;
+  border-radius: 8px;
+  border: 1px solid var(--stroke);
+  background: rgba(148, 163, 184, 0.07);
+  font-size: 11px;
+  color: var(--muted);
+}
+.stat b { color: var(--text); font-weight: 700; font-family: var(--font-display); font-size: 11px; margin-left: 5px; }
+
+/* ---------- Empty state ---------- */
+.empty {
+  display: grid;
+  place-items: center;
+  gap: 12px;
+  padding: 54px 24px;
+  text-align: center;
+  border-radius: var(--radius);
+  border: 1px dashed var(--stroke-strong);
+  background: rgba(16, 22, 40, 0.45);
+}
+.empty[hidden] { display: none; }
+.empty .ico { width: 54px; height: 54px; color: var(--cyan); opacity: 0.85; }
+.empty h2 { font-size: 19px; }
+.empty p { margin: 0; max-width: 560px; color: var(--muted); font-size: 13.5px; }
+.empty .steps {
+  margin: 6px 0 0;
+  padding: 14px 16px;
+  border-radius: 12px;
+  background: rgba(2, 6, 23, 0.55);
+  border: 1px solid var(--stroke);
+  text-align: left;
+  font-size: 12.5px;
+  color: var(--muted);
+  line-height: 1.7;
+}
+.empty .steps code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; color: #b9f7ff; }
+.empty .actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; margin-top: 4px; }
+
+/* ---------- Toasts ---------- */
+.toasts {
+  position: fixed;
+  right: 16px;
+  bottom: max(16px, env(safe-area-inset-bottom));
+  z-index: 90;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-width: min(360px, calc(100vw - 32px));
+}
+.toast {
+  padding: 11px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--stroke-strong);
+  background: rgba(11, 15, 30, 0.95);
+  backdrop-filter: blur(10px);
+  box-shadow: var(--shadow);
+  font-size: 13px;
+  animation: slide 0.28s ease both;
+}
+.toast.ok { border-color: rgba(34, 197, 94, 0.5); }
+.toast.err { border-color: rgba(251, 113, 133, 0.5); }
+.toast.info { border-color: rgba(0, 245, 255, 0.45); }
+.toast b { display: block; font-size: 11px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); margin-bottom: 2px; }
+@keyframes slide { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+
+.sr-only {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+}
+
+@media (max-width: 720px) {
+  .brand p { display: none; }
+  .topbar { gap: 10px; }
+  .topbar-actions { width: 100%; justify-content: flex-start; }
+  .grid { grid-template-columns: 1fr; }
+  .kpis { grid-template-columns: repeat(2, 1fr); gap: 10px; }
+  .kpi { padding: 12px 14px; }
+  .kpi .v { font-size: 21px; }
+  .kpi .s { font-size: 10px; }
+  .btn .txt { display: none; }
+  .btn { padding: 8px 11px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  * { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+}
 </style>
 </head>
 <body>
-<div class="backdrop"></div>
 
-<div class="shell">
-  <header class="top">
-    <div class="brand">
-      <div class="mark" aria-hidden="true">
-        <svg viewBox="0 0 24 24" fill="none" stroke="#7ef9ff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M3 12h4l2-5 3 10 2.5-6 1.5 3h5" />
-        </svg>
-      </div>
-      <div>
-        <h1>AFK Monitor</h1>
-        <p>Papan pemantau akaun Roblox</p>
-      </div>
+<header class="topbar">
+  <div class="brand">
+    <div class="logo" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="#00f5ff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M2 12h4l2-5 3 10 2.5-7 1.5 4H22" />
+      </svg>
     </div>
-
-    <div class="top-actions">
-      <span id="liveBadge" class="live"><span class="dot"></span><span id="liveText">Langsung</span></span>
-      <button id="pauseBtn" class="ghost" type="button">Jeda</button>
-      <button id="refreshBtn" class="primary" type="button">Muat Semula</button>
-      <button id="adminBtn" class="ghost" type="button">Kunci Admin</button>
+    <div>
+      <h1>AFK MONITOR</h1>
+      <p>Roblox AFK Command Center</p>
     </div>
-  </header>
+  </div>
 
-  <section class="admin hidden" id="adminPanel">
-    <input id="apiKeyInput" type="password" placeholder="API_SECRET untuk padam pemain" autocomplete="off" />
-    <button id="saveKeyBtn" class="primary" type="button">Simpan Kunci</button>
-    <button id="clearKeyBtn" class="ghost" type="button">Hapus Kunci</button>
-    <p class="note">Kunci disimpan dalam localStorage penyemak imbas ini sahaja. Ia dihantar dalam header x-api-key.</p>
+  <div class="topbar-actions">
+    <div class="live-pill" id="livePill"><span class="dot"></span><span id="liveText">Connecting…</span></div>
+    <button class="btn" id="btnRefresh" title="Refresh now">
+      <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
+      <span class="txt">Refresh</span>
+    </button>
+    <button class="btn" id="btnPause" title="Pause auto refresh">
+      <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>
+      <span class="txt" id="pauseLabel">Pause</span>
+    </button>
+    <button class="btn" id="btnInstall" hidden title="Install as an app">
+      <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>
+      <span class="txt">Install</span>
+    </button>
+    <button class="btn" id="btnExport" title="Export data">
+      <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M19 21H5"/></svg>
+      <span class="txt">Export</span>
+    </button>
+    <button class="btn" id="btnAdmin" title="Admin key">
+      <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+      <span class="txt">Admin key</span>
+    </button>
+  </div>
+</header>
+
+<main>
+  <section class="kpis" id="kpis">
+    <div class="kpi cyan"><span class="k">Tracked players</span><span class="v" id="kpiTotal">0</span><span class="s" id="kpiTotalSub">no reports yet</span></div>
+    <div class="kpi emerald"><span class="k">Active now</span><span class="v" id="kpiActive">0</span><span class="s">reported in the last 15 min</span></div>
+    <div class="kpi amber"><span class="k">Silent</span><span class="v" id="kpiSilent">0</span><span class="s">no report for 15+ min</span></div>
+    <div class="kpi purple"><span class="k">Average ping</span><span class="v" id="kpiPing">—</span><span class="s">across all players</span></div>
+    <div class="kpi rose"><span class="k">Longest session</span><span class="v" id="kpiLongest">0h 00m</span><span class="s">current AFK streak</span></div>
   </section>
 
-  <section class="kpis">
-    <div class="kpi c1">
-      <div class="label">Jumlah Akaun</div>
-      <div class="value" id="kpiTotal">0</div>
-      <div class="hint">Pemain dalam KV</div>
-    </div>
-    <div class="kpi c2">
-      <div class="label">Aktif</div>
-      <div class="value" id="kpiActive">0</div>
-      <div class="hint">Kemas kini &le; 15 minit</div>
-    </div>
-    <div class="kpi c3">
-      <div class="label">Luar Talian</div>
-      <div class="value" id="kpiOffline">0</div>
-      <div class="hint">&gt; 15 minit tanpa laporan</div>
-    </div>
-    <div class="kpi c4">
-      <div class="label">Purata Ping</div>
-      <div class="value" id="kpiPing">—</div>
-      <div class="hint">Pemain aktif sahaja</div>
-    </div>
-  </section>
-
-  <section class="controls">
+  <section class="toolbar">
     <label class="search">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
-      <input id="searchInput" type="search" placeholder="Cari pemain, permainan atau jenis..." autocomplete="off" />
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.2-3.2"/></svg>
+      <input id="search" type="search" placeholder="Search player, game or stat…" autocomplete="off" />
     </label>
 
-    <div class="pills" id="statusPills">
-      <button class="pill active" data-status="all" type="button">Semua</button>
-      <button class="pill" data-status="active" type="button">Aktif</button>
-      <button class="pill" data-status="offline" type="button">Luar Talian</button>
-    </div>
+    <div class="chips" id="typeChips"></div>
 
-    <select id="sortSelect" aria-label="Susun">
-      <option value="recent">Terbaharu</option>
-      <option value="duration">Tempoh Terlama</option>
-      <option value="ping">Ping Tertinggi</option>
+    <select class="select" id="sort" aria-label="Sort players">
+      <option value="recent">Sort: Latest report</option>
+      <option value="longest">Sort: Longest AFK</option>
+      <option value="ping">Sort: Lowest ping</option>
+      <option value="name">Sort: Name A–Z</option>
     </select>
 
-    <button id="exportJsonBtn" class="ghost" type="button">JSON</button>
-    <button id="exportCsvBtn" class="ghost" type="button">CSV</button>
-    <button id="beepBtn" class="ghost" type="button" aria-pressed="false">Beep: Off</button>
+    <label class="switch">
+      <input type="checkbox" id="onlyActive" />
+      <span class="track"></span>
+      <span>Active only</span>
+    </label>
+
+    <div class="admin-key" id="adminKey">
+      <input type="password" id="adminInput" placeholder="API_SECRET (needed to remove a player)" autocomplete="off" />
+      <button class="btn accent" id="adminSave">Save key</button>
+      <button class="btn ghost" id="adminClear">Clear</button>
+      <span class="admin-note">Stored in this browser only.</span>
+    </div>
   </section>
 
-  <div class="grid" id="grid">
-    <div class="skeleton"></div>
-    <div class="skeleton"></div>
-    <div class="skeleton"></div>
-  </div>
+  <section class="grid" id="grid"></section>
 
-  <div class="empty" id="emptyState" hidden>
-    <h3>Tiada data lagi</h3>
-    <p>Jalankan <strong>afk-monitor.lua</strong> di Roblox, isi URL Web dan API Secret dalam tab “Web Dashboard”, kemudian tekan “Mula Laporan”.</p>
-  </div>
-
-  <footer class="foot">
-    <span id="lastUpdate">Belum dimuatkan</span> · Muat semula automatik setiap 15 saat (<span id="countdown">15</span>s)
-  </footer>
-</div>
+  <section class="empty" id="empty" hidden>
+    <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="2.5" y="4" width="19" height="13" rx="2.5"/><path d="M8 21h8"/><path d="M12 17v4"/><path d="M7 12.5l2.5-3 2 2 2.5-3.5"/>
+    </svg>
+    <h2>No players on the board yet</h2>
+    <p>Start the Roblox client and it will appear here within one reporting cycle. Nothing is broken — the board is just empty.</p>
+    <div class="steps">
+      1. Paste <code>afk-monitor.lua</code> into your executor.<br />
+      2. Open the <b>Web</b> tab, keep the URL <code>https://afk-monitor.pages.dev</code>, paste your <code>API_SECRET</code>, enable <b>Send to dashboard</b>.<br />
+      3. Press <b>Start reporting</b> in the <b>Status</b> tab — the first card lands in seconds.
+    </div>
+    <div class="actions">
+      <button class="btn accent" id="emptyRefresh">Refresh now</button>
+      <button class="btn" id="emptyCopy">Copy setup snippet</button>
+    </div>
+  </section>
+</main>
 
 <div class="toasts" id="toasts" aria-live="polite"></div>
 
@@ -698,379 +624,423 @@
 (function () {
   "use strict";
 
-  var ACTIVE_MS = 15 * 60 * 1000;
   var REFRESH_MS = 15000;
-  var HIGH_PING = 250;
-  var STORE_KEY = "afkmonitor.apiKey";
-  var STORE_BEEP = "afkmonitor.beep";
+  var ACTIVE_WINDOW_MS = 15 * 60 * 1000;
+  var KEY_STORE = "afkmonitor.apikey";
 
   var state = {
     players: [],
-    search: "",
-    status: "all",
+    q: "",
+    type: "all",
     sort: "recent",
+    onlyActive: false,
     paused: false,
-    beep: false,
     apiKey: "",
-    loading: false,
-    countdown: 15,
-    alerted: {},
-    loadedOnce: false
+    lastSync: 0,
+    installEvent: null,
+    loading: false
   };
 
   var el = {
     grid: document.getElementById("grid"),
-    empty: document.getElementById("emptyState"),
-    kpiTotal: document.getElementById("kpiTotal"),
-    kpiActive: document.getElementById("kpiActive"),
-    kpiOffline: document.getElementById("kpiOffline"),
-    kpiPing: document.getElementById("kpiPing"),
-    search: document.getElementById("searchInput"),
-    pills: document.getElementById("statusPills"),
-    sort: document.getElementById("sortSelect"),
-    liveBadge: document.getElementById("liveBadge"),
+    empty: document.getElementById("empty"),
+    search: document.getElementById("search"),
+    typeChips: document.getElementById("typeChips"),
+    sort: document.getElementById("sort"),
+    onlyActive: document.getElementById("onlyActive"),
+    livePill: document.getElementById("livePill"),
     liveText: document.getElementById("liveText"),
-    pauseBtn: document.getElementById("pauseBtn"),
-    refreshBtn: document.getElementById("refreshBtn"),
-    adminBtn: document.getElementById("adminBtn"),
-    adminPanel: document.getElementById("adminPanel"),
-    apiKeyInput: document.getElementById("apiKeyInput"),
-    saveKeyBtn: document.getElementById("saveKeyBtn"),
-    clearKeyBtn: document.getElementById("clearKeyBtn"),
-    exportJsonBtn: document.getElementById("exportJsonBtn"),
-    exportCsvBtn: document.getElementById("exportCsvBtn"),
-    beepBtn: document.getElementById("beepBtn"),
-    lastUpdate: document.getElementById("lastUpdate"),
-    countdown: document.getElementById("countdown"),
+    pauseLabel: document.getElementById("pauseLabel"),
+    btnPause: document.getElementById("btnPause"),
+    btnRefresh: document.getElementById("btnRefresh"),
+    btnInstall: document.getElementById("btnInstall"),
+    btnExport: document.getElementById("btnExport"),
+    btnAdmin: document.getElementById("btnAdmin"),
+    adminKey: document.getElementById("adminKey"),
+    adminInput: document.getElementById("adminInput"),
+    adminSave: document.getElementById("adminSave"),
+    adminClear: document.getElementById("adminClear"),
+    kpiTotal: document.getElementById("kpiTotal"),
+    kpiTotalSub: document.getElementById("kpiTotalSub"),
+    kpiActive: document.getElementById("kpiActive"),
+    kpiSilent: document.getElementById("kpiSilent"),
+    kpiPing: document.getElementById("kpiPing"),
+    kpiLongest: document.getElementById("kpiLongest"),
     toasts: document.getElementById("toasts")
   };
 
-  /* ---------- Utiliti ---------- */
+  var cards = Object.create(null);
+
+  /* ---------------- helpers ---------------- */
 
   function esc(value) {
-    return String(value == null ? "" : value)
-      .replace(/&/g, "&amp;")
-      .replace(/</g, "&lt;")
-      .replace(/>/g, "&gt;")
-      .replace(/"/g, "&quot;")
-      .replace(/'/g, "&#39;");
+    return String(value == null ? "" : value).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+    });
   }
 
-  function num(value, fallback) {
-    var n = Number(value);
-    return isFinite(n) ? n : fallback;
+  function formatDuration(totalSeconds) {
+    var s = Math.max(0, Math.floor(totalSeconds || 0));
+    var h = Math.floor(s / 3600);
+    var m = Math.floor((s % 3600) / 60);
+    var sec = s % 60;
+    return h + "h " + String(m).padStart(2, "0") + "m " + String(sec).padStart(2, "0") + "s";
   }
 
-  function toast(message, kind) {
-    var node = document.createElement("div");
-    node.className = "toast" + (kind ? " " + kind : "");
-    node.textContent = String(message);
-    el.toasts.appendChild(node);
-    window.setTimeout(function () {
-      node.remove();
-    }, 4200);
+  function formatClock(seconds) {
+    var s = Math.max(0, Math.floor(seconds || 0));
+    var h = Math.floor(s / 3600);
+    var m = Math.floor((s % 3600) / 60);
+    return h + "h " + String(m).padStart(2, "0") + "m";
   }
 
-  function isActive(player) {
-    return Date.now() - num(player.updatedAt, 0) <= ACTIVE_MS;
-  }
-
-  function isHighPing(player) {
-    var p = num(player.pingMs, num(player.ping, -1));
-    return p > HIGH_PING;
-  }
-
-  function relTime(ts) {
-    var diff = Date.now() - num(ts, 0);
-    if (diff < 0) diff = 0;
+  function timeAgo(ms) {
+    var diff = Math.max(0, Date.now() - ms);
     var s = Math.floor(diff / 1000);
-    if (s < 10) return "baru sahaja";
-    if (s < 60) return s + " saat lalu";
+    if (s < 60) return s + "s ago";
     var m = Math.floor(s / 60);
-    if (m < 60) return m + " minit lalu";
+    if (m < 60) return m + "m ago";
     var h = Math.floor(m / 60);
-    if (h < 24) return h + " jam lalu";
-    var d = Math.floor(h / 24);
-    return d + " hari lalu";
+    if (h < 24) return h + "h ago";
+    return Math.floor(h / 24) + "d ago";
+  }
+
+  var TYPE_COLORS = {
+    "rpg": "#fb7185",
+    "grinding": "#fb7185",
+    "simulator": "#a855f7",
+    "tycoon": "#f59e0b",
+    "tower defense": "#38bdf8",
+    "anime": "#f472b6",
+    "fishing": "#22c55e",
+    "farming": "#22c55e",
+    "obby": "#00f5ff",
+    "parkour": "#00f5ff",
+    "roleplay": "#818cf8",
+    "pvp": "#fb7185",
+    "action": "#38bdf8",
+    "shooter": "#38bdf8",
+    "clicker": "#a855f7"
+  };
+
+  function typeColor(type) {
+    var t = String(type || "").toLowerCase();
+    for (var key in TYPE_COLORS) {
+      if (t.indexOf(key) !== -1) return TYPE_COLORS[key];
+    }
+    return "#00f5ff";
   }
 
   function initials(name) {
-    var parts = String(name || "?").replace(/[^A-Za-z0-9 _-]/g, " ").trim().split(/[\s_-]+/);
-    var out = "";
-    for (var i = 0; i < parts.length && out.length < 2; i++) {
-      if (parts[i]) out += parts[i].charAt(0).toUpperCase();
-    }
-    return out || "?";
+    var parts = String(name || "?").trim().split(/[\s_]+/).filter(Boolean);
+    if (!parts.length) return "?";
+    if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+    return (parts[0][0] + parts[1][0]).toUpperCase();
   }
 
-  function durationSeconds(text) {
-    var m = String(text || "").match(/(\d+)\s*j\s*(\d+)\s*m\s*(\d+)\s*s/i);
-    if (m) return Number(m[1]) * 3600 + Number(m[2]) * 60 + Number(m[3]);
-    var n = Number(text);
-    return isFinite(n) ? n : 0;
+  function toast(kind, title, message) {
+    var node = document.createElement("div");
+    node.className = "toast " + (kind || "info");
+    node.innerHTML = "<b>" + esc(title) + "</b>" + esc(message || "");
+    el.toasts.appendChild(node);
+    setTimeout(function () {
+      node.style.opacity = "0";
+      node.style.transform = "translateY(8px)";
+      node.style.transition = "opacity .25s ease, transform .25s ease";
+      setTimeout(function () { node.remove(); }, 260);
+    }, 3200);
   }
 
-  function beep() {
-    if (!state.beep) return;
-    try {
-      var Ctx = window.AudioContext || window.webkitAudioContext;
-      if (!Ctx) return;
-      var ctx = new Ctx();
-      var osc = ctx.createOscillator();
-      var gain = ctx.createGain();
-      osc.type = "sine";
-      osc.frequency.setValueAtTime(880, ctx.currentTime);
-      osc.frequency.exponentialRampToValueAtTime(440, ctx.currentTime + 0.22);
-      gain.gain.setValueAtTime(0.0001, ctx.currentTime);
-      gain.gain.exponentialRampToValueAtTime(0.18, ctx.currentTime + 0.02);
-      gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.3);
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start();
-      osc.stop(ctx.currentTime + 0.32);
-      osc.onended = function () { ctx.close(); };
-    } catch (err) { /* senyap sahaja */ }
-  }
+  /* ---------------- data ---------------- */
 
-  /* ---------- Sparkline ---------- */
-
-  function sparkline(history) {
-    var points = [];
-    if (Array.isArray(history)) {
-      history.forEach(function (item) {
-        var v = typeof item === "number" ? item : num(item && item.pingMs, -1);
-        if (isFinite(v) && v >= 0) points.push(v);
-      });
-    }
-    if (points.length < 2) {
-      return '<div class="spark"><div class="head"><span>Ping (10)</span><span>tiada data</span></div>' +
-        '<svg viewBox="0 0 240 46" preserveAspectRatio="none" aria-hidden="true"></svg></div>';
-    }
-
-    var w = 240, h = 46, pad = 5;
-    var min = Math.min.apply(null, points);
-    var max = Math.max.apply(null, points);
-    var span = (max - min) || 1;
-    var step = (w - pad * 2) / (points.length - 1);
-    var coords = points.map(function (p, i) {
-      var x = pad + i * step;
-      var y = h - pad - ((p - min) / span) * (h - pad * 2);
-      return [x, y];
-    });
-
-    var line = coords.map(function (c) { return c[0].toFixed(1) + "," + c[1].toFixed(1); }).join(" ");
-    var area = "M" + coords[0][0].toFixed(1) + "," + (h - pad) + " " +
-      coords.map(function (c) { return "L" + c[0].toFixed(1) + "," + c[1].toFixed(1); }).join(" ") +
-      " L" + coords[coords.length - 1][0].toFixed(1) + "," + (h - pad) + " Z";
-
-    var gid = "sp" + Math.random().toString(36).slice(2, 9);
-    var last = coords[coords.length - 1];
-
-    return '<div class="spark"><div class="head"><span>Ping (10)</span><span>' +
-      esc(min + "–" + max + " ms") + '</span></div>' +
-      '<svg viewBox="0 0 240 46" preserveAspectRatio="none" aria-hidden="true">' +
-      '<defs><linearGradient id="' + gid + '" x1="0" y1="0" x2="0" y2="1">' +
-      '<stop offset="0%" stop-color="#00f5ff" stop-opacity="0.55" />' +
-      '<stop offset="100%" stop-color="#a855f7" stop-opacity="0.02" />' +
-      '</linearGradient></defs>' +
-      '<path d="' + area + '" fill="url(#' + gid + ')" stroke="none" />' +
-      '<polyline points="' + line + '" fill="none" stroke="#00f5ff" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" />' +
-      '<circle cx="' + last[0].toFixed(1) + '" cy="' + last[1].toFixed(1) + '" r="2.6" fill="#a855f7" stroke="#e9f9ff" stroke-width="1" />' +
-      '</svg></div>';
-  }
-
-  /* ---------- Kad ---------- */
-
-  function cardHtml(player) {
-    var active = isActive(player);
-    var highPing = isHighPing(player);
-    var cls = "card";
-    if (!active) cls += " offline";
-    if (highPing || (!active && state.loadedOnce)) cls += " warn";
-
-    var userId = num(player.userId, 0);
-    var placeId = num(player.placeId, 0);
-    var pingMs = num(player.pingMs, num(player.ping, -1));
-    var name = String(player.player || "Tanpa Nama");
-    var avatar = "";
-
-    if (userId > 0) {
-      avatar = '<div class="avatar"><img src="https://www.roblox.com/headshot-thumbnail/image?userId=' +
-        encodeURIComponent(String(userId)) + '&width=150&height=150&format=png" alt="' +
-        esc(name) + '" loading="lazy" onerror="this.parentNode.textContent=\'' + esc(initials(name)) + '\'" /></div>';
-    } else {
-      avatar = '<div class="avatar">' + esc(initials(name)) + '</div>';
-    }
-
-    var pingClass = pingMs < 0 ? "idle" : (pingMs > HIGH_PING ? "bad" : "ok");
-    var pingText = pingMs < 0 ? "—" : pingMs + " ms";
-    var antiAfk = num(player.antiAfk, 0);
-    var statsText = player.stats ? String(player.stats) : "Tiada";
-
-    var gameLink = placeId > 0
-      ? '<a class="link-game" href="https://www.roblox.com/games/' + placeId + '" target="_blank" rel="noopener noreferrer">Buka Game</a>'
-      : '<span class="badge offline">Tiada PlaceId</span>';
-
-    var delBtn = state.apiKey
-      ? '<button class="mini-del" type="button" data-delete="' + esc(name) + '">Padam</button>'
-      : '';
-
-    return '<article class="' + cls + '">' +
-      '<div class="card-top">' + avatar +
-      '<div class="who">' +
-      '<h3 class="name" title="' + esc(name) + '">' + esc(name) + '</h3>' +
-      '<p class="game" title="' + esc(player.game || "") + '">' + esc(player.game || "Tidak Diketahui") + '</p>' +
-      '</div>' +
-      '<span class="badge ' + (active ? "online" : "offline") + '"><i></i>' + (active ? "Aktif" : "Offline") + '</span>' +
-      '</div>' +
-      '<div class="chip-row">' +
-      '<span class="badge type">' + esc(player.type || "Umum / Lain-lain") + '</span>' +
-      (highPing ? '<span class="badge offline" style="color:#ffc4c4;border-color:rgba(239,68,68,.45);background:rgba(239,68,68,.12)">Ping Tinggi</span>' : '') +
-      '</div>' +
-      '<div class="stats">' +
-      '<div class="stat"><div class="k">Tempoh AFK</div><div class="v">' + esc(player.duration || "0j 0m 0s") + '</div></div>' +
-      '<div class="stat"><div class="k">Ping</div><div class="v ' + pingClass + '">' + esc(pingText) + '</div></div>' +
-      '<div class="stat"><div class="k">Anti-AFK</div><div class="v">' + esc(antiAfk + " kali") + '</div></div>' +
-      '<div class="stat"><div class="k">Auto Click</div><div class="v ' + (player.autoClick ? "ok" : "idle") + '">' + (player.autoClick ? "Aktif" : "Mati") + '</div></div>' +
-      '</div>' +
-      sparkline(player.history) +
-      '<div class="lstats"><strong style="color:#8fa1bd;font-size:10px;letter-spacing:.1em;text-transform:uppercase">Leaderstats</strong><br />' + esc(statsText) + '</div>' +
-      '<div class="card-foot"><span>' + esc(relTime(player.updatedAt)) + '</span>' +
-      '<div class="foot-right">' + gameLink + delBtn + '</div></div>' +
-      '</article>';
-  }
-
-  /* ---------- Tapisan & susunan ---------- */
-
-  function visiblePlayers() {
-    var q = state.search.trim().toLowerCase();
-    var list = state.players.filter(function (p) {
-      var active = isActive(p);
-      if (state.status === "active" && !active) return false;
-      if (state.status === "offline" && active) return false;
-      if (!q) return true;
-      return [p.player, p.game, p.type, p.stats]
-        .map(function (v) { return String(v || "").toLowerCase(); })
-        .some(function (v) { return v.indexOf(q) !== -1; });
-    });
-
-    list.sort(function (a, b) {
-      if (state.sort === "duration") return durationSeconds(b.duration) - durationSeconds(a.duration);
-      if (state.sort === "ping") {
-        return num(b.pingMs, num(b.ping, -1)) - num(a.pingMs, num(a.ping, -1));
-      }
-      return num(b.updatedAt, 0) - num(a.updatedAt, 0);
-    });
-
-    return list;
-  }
-
-  /* ---------- Render ---------- */
-
-  function renderKpis() {
-    var total = state.players.length;
-    var active = 0;
-    var sum = 0;
-    var counted = 0;
-
-    state.players.forEach(function (p) {
-      if (isActive(p)) {
-        active++;
-        var ping = num(p.pingMs, num(p.ping, -1));
-        if (ping >= 0) { sum += ping; counted++; }
-      }
-    });
-
-    el.kpiTotal.textContent = String(total);
-    el.kpiActive.textContent = String(active);
-    el.kpiOffline.textContent = String(total - active);
-    el.kpiPing.textContent = counted ? Math.round(sum / counted) + " ms" : "—";
-  }
-
-  function render() {
-    renderKpis();
-
-    var list = visiblePlayers();
-
-    if (!state.loadedOnce) {
-      el.grid.innerHTML = '<div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div>';
-      el.empty.hidden = true;
-      return;
-    }
-
-    if (!list.length) {
-      el.grid.innerHTML = "";
-      el.empty.hidden = false;
-      return;
-    }
-
-    el.empty.hidden = true;
-    el.grid.innerHTML = list.map(cardHtml).join("");
-  }
-
-  /* ---------- Muat data ---------- */
-
-  function checkAlerts() {
-    var next = {};
-    var fresh = false;
-    var count = 0;
-
-    state.players.forEach(function (p) {
-      var id = String(p.player || "");
-      var active = isActive(p);
-      var alert = isHighPing(p) || (!active && state.loadedOnce);
-      if (alert) {
-        next[id] = true;
-        if (!state.alerted[id]) { fresh = true; count++; }
-      }
-    });
-
-    state.alerted = next;
-
-    if (fresh && state.beep) {
-      beep();
-      toast(count + " akaun perlu perhatian (ping tinggi atau luar talian).", "err");
-    }
-  }
-
-  function load() {
-    if (state.loading) return;
+  function fetchStatus() {
+    if (state.loading) return Promise.resolve();
     state.loading = true;
-    el.refreshBtn.disabled = true;
-
-    fetch("/api/status", { headers: { accept: "application/json" }, cache: "no-store" })
+    return fetch("/api/status", { headers: { accept: "application/json" }, cache: "no-store" })
       .then(function (res) {
         if (!res.ok) throw new Error("HTTP " + res.status);
         return res.json();
       })
       .then(function (data) {
-        if (!data || !data.ok) throw new Error((data && data.error) || "Respons tidak sah");
         state.players = Array.isArray(data.players) ? data.players : [];
-        state.loadedOnce = true;
-        checkAlerts();
+        state.lastSync = Date.now();
+        setLive("online");
         render();
-        el.lastUpdate.textContent = "Dikemas kini " + new Date().toLocaleTimeString("ms-MY", { hour12: false });
+        return data;
       })
       .catch(function (err) {
-        state.loadedOnce = true;
-        if (!state.players.length) {
-          el.grid.innerHTML = "";
-          el.empty.hidden = false;
-        }
-        toast("Gagal memuatkan data: " + err.message, "err");
-        el.lastUpdate.textContent = "Ralat memuatkan data";
+        setLive("offline", err && err.message ? err.message : "unreachable");
+        return null;
       })
-      .then(function () {
+      .then(function (data) {
         state.loading = false;
-        el.refreshBtn.disabled = false;
-        state.countdown = REFRESH_MS / 1000;
+        return data;
       });
   }
 
-  /* ---------- Eksport ---------- */
+  function setLive(mode, detail) {
+    el.livePill.classList.remove("paused", "offline");
+    if (mode === "offline") {
+      el.livePill.classList.add("offline");
+      el.liveText.textContent = "Offline";
+      return;
+    }
+    if (state.paused) {
+      el.livePill.classList.add("paused");
+      el.liveText.textContent = "Paused";
+      return;
+    }
+    el.liveText.textContent = state.players.length + " live";
+  }
 
-  function download(filename, content, mime) {
-    var blob = new Blob([content], { type: mime });
+  /* ---------------- filtering ---------------- */
+
+  function isActive(player) {
+    return (player.updatedAt || 0) > Date.now() - ACTIVE_WINDOW_MS;
+  }
+
+  function elapsedSeconds(player) {
+    if (player.startedAt && player.startedAt > 0) {
+      return Math.max(0, Math.floor(Date.now() / 1000) - player.startedAt);
+    }
+    var m = /(\d+)[hj]\s*(\d+)m\s*(\d+)s/i.exec(String(player.duration || ""));
+    if (m) return (+m[1]) * 3600 + (+m[2]) * 60 + (+m[3]);
+    return 0;
+  }
+
+  function filteredPlayers() {
+    var q = state.q.trim().toLowerCase();
+    var list = state.players.filter(function (p) {
+      if (state.type !== "all" && (p.type || "Other") !== state.type) return false;
+      if (state.onlyActive && !isActive(p)) return false;
+      if (!q) return true;
+      var haystack = [p.player, p.game, p.type, p.stats].join(" ").toLowerCase();
+      if (p.extra) {
+        for (var key in p.extra) {
+          haystack += " " + key + " " + p.extra[key];
+        }
+      }
+      return haystack.indexOf(q) !== -1;
+    });
+
+    list.sort(function (a, b) {
+      if (state.sort === "longest") return elapsedSeconds(b) - elapsedSeconds(a);
+      if (state.sort === "ping") return (a.pingMs >= 0 ? a.pingMs : 9999) - (b.pingMs >= 0 ? b.pingMs : 9999);
+      if (state.sort === "name") return String(a.player || "").localeCompare(String(b.player || ""));
+      return (b.updatedAt || 0) - (a.updatedAt || 0);
+    });
+    return list;
+  }
+
+  /* ---------------- rendering ---------------- */
+
+  function renderTypeChips() {
+    var seen = {};
+    state.players.forEach(function (p) {
+      var t = p.type || "Other";
+      seen[t] = (seen[t] || 0) + 1;
+    });
+    var types = Object.keys(seen).sort();
+    if (state.type !== "all" && seen[state.type] === undefined) state.type = "all";
+
+    var html = '<button class="chip' + (state.type === "all" ? " on" : "") + '" data-type="all">All <span class="dotc"></span>' +
+      '<span>' + state.players.length + "</span></button>";
+    types.forEach(function (t) {
+      html += '<button class="chip' + (state.type === t ? " on" : "") + '" data-type="' + esc(t) + '" style="color:' + typeColor(t) + '">' +
+        esc(t) + " <span>" + seen[t] + "</span></button>";
+    });
+    el.typeChips.innerHTML = html;
+  }
+
+  function buildCard(player) {
+    var card = document.createElement("article");
+    card.className = "card";
+    card.dataset.name = player.player;
+
+    var accent = typeColor(player.type);
+    card.style.setProperty("--accent", accent);
+
+    card.innerHTML =
+      '<div class="card-top">' +
+        '<div class="avatar">' + esc(initials(player.player)) + "</div>" +
+        '<div class="who">' +
+          '<div class="name-row"><h3 class="p-name"></h3><span class="tag p-type"></span></div>' +
+          '<div class="sub p-sub"></div>' +
+        "</div>" +
+        '<button class="icon-btn p-del" title="Remove player" aria-label="Remove player">' +
+          '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>' +
+        "</button>" +
+      "</div>" +
+      '<div class="duration"><span class="lab">AFK FOR</span><span class="val p-dur">—</span></div>' +
+      '<div class="metrics">' +
+        '<div class="metric"><span class="k">PING</span><span class="v p-ping">—</span></div>' +
+        '<div class="metric"><span class="k">ANTI-AFK</span><span class="v p-anti">—</span></div>' +
+        '<div class="metric"><span class="k">AUTO CLICK</span><span class="v p-click">—</span></div>' +
+        '<div class="metric"><span class="k">REPORT</span><span class="v p-report">—</span></div>' +
+      "</div>" +
+      '<div class="stats p-stats"></div>';
+
+    card.querySelector(".p-del").addEventListener("click", function () { removePlayer(player.player); });
+    return card;
+  }
+
+  function updateCard(card, player) {
+    card.style.setProperty("--accent", typeColor(player.type));
+    card.querySelector(".p-name").textContent = player.player || "Unknown";
+    card.querySelector(".p-type").textContent = player.type || "Other";
+    card.querySelector(".p-sub").textContent =
+      (player.game || "Unknown game") + (player.placeId ? " · Place " + player.placeId : "");
+
+    var ping = Number(player.pingMs >= 0 ? player.pingMs : player.ping);
+    var pingEl = card.querySelector(".p-ping");
+    if (ping >= 0) {
+      pingEl.textContent = ping + " ms";
+      pingEl.className = "v p-ping " + (ping < 90 ? "good" : ping < 160 ? "warn" : "bad");
+    } else {
+      pingEl.textContent = "—";
+      pingEl.className = "v p-ping mute";
+    }
+
+    card.querySelector(".p-anti").textContent = (player.antiAfk || 0) + "×";
+
+    var clickEl = card.querySelector(".p-click");
+    clickEl.textContent = player.autoClick ? "ON" : "OFF";
+    clickEl.className = "v p-click " + (player.autoClick ? "good" : "mute");
+
+    card.querySelector(".p-report").textContent = player.updatedAt ? timeAgo(player.updatedAt) : "—";
+
+    var statsEl = card.querySelector(".p-stats");
+    var chips = [];
+    if (player.stats) chips.push("<span class='stat'>Stats<b>" + esc(player.stats) + "</b></span>");
+    if (player.extra) {
+      var keys = Object.keys(player.extra).slice(0, 6);
+      keys.forEach(function (key) {
+        chips.push("<span class='stat'>" + esc(key) + "<b>" + esc(player.extra[key]) + "</b></span>");
+      });
+    }
+    statsEl.innerHTML = chips.join("");
+
+    card.classList.toggle("away", !isActive(player));
+  }
+
+  function render() {
+    var list = filteredPlayers();
+
+    renderTypeChips();
+
+    var keep = Object.create(null);
+    list.forEach(function (player, index) {
+      var name = player.player;
+      keep[name] = true;
+      var card = cards[name];
+      if (!card) {
+        card = buildCard(player);
+        cards[name] = card;
+        el.grid.appendChild(card);
+      }
+      updateCard(card, player);
+      card.style.order = index;
+    });
+
+    Object.keys(cards).forEach(function (name) {
+      if (!keep[name]) {
+        cards[name].remove();
+        delete cards[name];
+      }
+    });
+
+    el.empty.hidden = list.length > 0;
+    el.grid.style.display = list.length ? "grid" : "none";
+
+    updateKpis();
+    tickDurations();
+  }
+
+  function updateKpis() {
+    var players = state.players;
+    var active = 0, silent = 0, pingSum = 0, pingCount = 0, longest = 0;
+    players.forEach(function (p) {
+      if (isActive(p)) active++; else silent++;
+      var ping = Number(p.pingMs >= 0 ? p.pingMs : p.ping);
+      if (ping >= 0) { pingSum += ping; pingCount++; }
+      var e = elapsedSeconds(p);
+      if (e > longest) longest = e;
+    });
+
+    el.kpiTotal.textContent = players.length;
+    el.kpiTotalSub.textContent = players.length
+      ? "last report " + timeAgo(Math.max.apply(null, players.map(function (p) { return p.updatedAt || 0; })))
+      : "no reports yet";
+    el.kpiActive.textContent = active;
+    el.kpiSilent.textContent = silent;
+    el.kpiPing.textContent = pingCount ? Math.round(pingSum / pingCount) + " ms" : "—";
+    el.kpiLongest.textContent = formatClock(longest);
+  }
+
+  /* Live countdown: text-only update, never rebuilds the grid. */
+  function tickDurations() {
+    Object.keys(cards).forEach(function (name) {
+      var card = cards[name];
+      var player = state.players.filter(function (p) { return p.player === name; })[0];
+      if (!player) return;
+      var elDur = card.querySelector(".p-dur");
+      var seconds = player.startedAt > 0
+        ? Math.max(0, Math.floor(Date.now() / 1000) - player.startedAt)
+        : elapsedSeconds(player);
+      elDur.textContent = formatDuration(seconds);
+      var report = card.querySelector(".p-report");
+      if (report && player.updatedAt) report.textContent = timeAgo(player.updatedAt);
+    });
+  }
+
+  /* ---------------- actions ---------------- */
+
+  function removePlayer(name) {
+    if (!state.apiKey) {
+      el.adminKey.classList.add("open");
+      el.adminInput.focus();
+      toast("info", "Admin key needed", "Enter API_SECRET to remove a player.");
+      return;
+    }
+    fetch("/api/delete?player=" + encodeURIComponent(name), {
+      method: "DELETE",
+      headers: { "x-api-key": state.apiKey }
+    })
+      .then(function (res) { return res.json().then(function (body) { return { ok: res.ok, body: body }; }); })
+      .then(function (res) {
+        if (!res.ok) {
+          toast("err", "Remove failed", res.body && res.body.error ? res.body.error : "Unknown error");
+          return;
+        }
+        toast("ok", "Player removed", name + " is gone from the board.");
+        fetchStatus();
+      })
+      .catch(function (err) { toast("err", "Remove failed", String(err)); });
+  }
+
+  function exportJSON() {
+    var blob = new Blob([JSON.stringify(state.players, null, 2)], { type: "application/json" });
+    download(blob, "afk-monitor-players.json");
+    toast("ok", "Exported", "JSON snapshot downloaded.");
+  }
+
+  function exportCSV() {
+    var cols = ["player", "game", "type", "duration", "startedAt", "pingMs", "antiAfk", "autoClick", "stats", "placeId", "gameId", "updatedAt"];
+    var rows = [cols.join(",")];
+    state.players.forEach(function (p) {
+      rows.push(cols.map(function (c) {
+        var v = p[c];
+        if (v == null) return "";
+        v = String(v);
+        return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v;
+      }).join(","));
+    });
+    var blob = new Blob([rows.join("\n")], { type: "text/csv" });
+    download(blob, "afk-monitor-players.csv");
+    toast("ok", "Exported", "CSV snapshot downloaded.");
+  }
+
+  function download(blob, filename) {
     var url = URL.createObjectURL(blob);
     var a = document.createElement("a");
     a.href = url;
@@ -1078,211 +1048,150 @@
     document.body.appendChild(a);
     a.click();
     a.remove();
-    window.setTimeout(function () { URL.revokeObjectURL(url); }, 1500);
+    setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
   }
 
-  function stamp() {
-    var d = new Date();
-    var p = function (n) { return String(n).padStart(2, "0"); };
-    return d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()) + "-" + p(d.getHours()) + p(d.getMinutes());
-  }
+  /* ---------------- wiring ---------------- */
 
-  function exportJson() {
-    var rows = visiblePlayers().map(function (p) {
-      return {
-        player: p.player,
-        userId: num(p.userId, 0),
-        game: p.game,
-        type: p.type,
-        duration: p.duration,
-        pingMs: num(p.pingMs, num(p.ping, -1)),
-        antiAfk: num(p.antiAfk, 0),
-        autoClick: !!p.autoClick,
-        stats: p.stats,
-        placeId: num(p.placeId, 0),
-        gameId: num(p.gameId, 0),
-        updatedAt: num(p.updatedAt, 0),
-        active: isActive(p),
-        history: Array.isArray(p.history) ? p.history : []
-      };
-    });
-    download("afk-monitor-" + stamp() + ".json", JSON.stringify(rows, null, 2), "application/json");
-    toast(rows.length + " rekod dieksport (JSON).", "ok");
-  }
+  el.search.addEventListener("input", function () {
+    state.q = el.search.value || "";
+    render();
+  });
 
-  function csvCell(value) {
-    var s = String(value == null ? "" : value).replace(/"/g, '""');
-    return '"' + s + '"';
-  }
+  el.typeChips.addEventListener("click", function (event) {
+    var btn = event.target.closest("[data-type]");
+    if (!btn) return;
+    state.type = btn.getAttribute("data-type");
+    render();
+  });
 
-  function exportCsv() {
-    var head = ["player", "userId", "game", "type", "duration", "pingMs", "antiAfk", "autoClick", "stats", "placeId", "gameId", "updatedAt", "active"];
-    var lines = [head.join(",")];
+  el.sort.addEventListener("change", function () {
+    state.sort = el.sort.value;
+    render();
+  });
 
-    visiblePlayers().forEach(function (p) {
-      lines.push([
-        csvCell(p.player),
-        num(p.userId, 0),
-        csvCell(p.game),
-        csvCell(p.type),
-        csvCell(p.duration),
-        num(p.pingMs, num(p.ping, -1)),
-        num(p.antiAfk, 0),
-        p.autoClick ? "ya" : "tidak",
-        csvCell(p.stats),
-        num(p.placeId, 0),
-        num(p.gameId, 0),
-        new Date(num(p.updatedAt, 0)).toISOString(),
-        isActive(p) ? "ya" : "tidak"
-      ].join(","));
-    });
+  el.onlyActive.addEventListener("change", function () {
+    state.onlyActive = el.onlyActive.checked;
+    render();
+  });
 
-    download("afk-monitor-" + stamp() + ".csv", "\uFEFF" + lines.join("\r\n"), "text/csv;charset=utf-8");
-    toast((lines.length - 1) + " rekod dieksport (CSV).", "ok");
-  }
+  el.btnRefresh.addEventListener("click", function () {
+    fetchStatus().then(function () { toast("ok", "Refreshed", state.players.length + " player(s) on the board."); });
+  });
 
-  /* ---------- Padam pemain ---------- */
+  el.btnPause.addEventListener("click", function () {
+    state.paused = !state.paused;
+    el.pauseLabel.textContent = state.paused ? "Resume" : "Pause";
+    el.btnPause.classList.toggle("accent", state.paused);
+    setLive(state.paused ? "paused" : "online");
+    toast("info", state.paused ? "Auto refresh paused" : "Auto refresh resumed",
+      state.paused ? "Press Resume to keep the board live." : "The board refreshes every 15 seconds.");
+  });
 
-  function deletePlayer(name) {
-    if (!state.apiKey) {
-      toast("Masukkan kunci admin dahulu.", "err");
+  el.btnExport.addEventListener("click", function () {
+    if (!state.players.length) {
+      toast("info", "Nothing to export", "No player data yet.");
       return;
     }
-    if (!window.confirm("Padam rekod pemain \"" + name + "\" dari papan pemantau?")) return;
+    exportJSON();
+    exportCSV();
+  });
 
-    fetch("/api/delete?player=" + encodeURIComponent(name), {
-      method: "DELETE",
-      headers: { "x-api-key": state.apiKey }
-    })
-      .then(function (res) {
-        return res.json().then(function (data) { return { ok: res.ok, data: data }; });
-      })
-      .then(function (result) {
-        if (!result.ok || !result.data.ok) {
-          throw new Error((result.data && result.data.error) || "Gagal memadam");
-        }
-        state.players = state.players.filter(function (p) { return String(p.player) !== String(name); });
-        render();
-        toast("Rekod \"" + name + "\" telah dipadam.", "ok");
-      })
-      .catch(function (err) {
-        toast("Padam gagal: " + err.message, "err");
-      });
-  }
+  el.btnAdmin.addEventListener("click", function () {
+    el.adminKey.classList.toggle("open");
+    if (el.adminKey.classList.contains("open")) el.adminInput.focus();
+  });
 
-  /* ---------- Peristiwa ---------- */
-
-  el.search.addEventListener("input", function (event) {
-    state.search = event.target.value || "";
+  el.adminSave.addEventListener("click", function () {
+    state.apiKey = (el.adminInput.value || "").trim();
+    try { localStorage.setItem(KEY_STORE, state.apiKey); } catch (err) {}
+    toast("ok", "Admin key saved", state.apiKey ? "Remove buttons are unlocked." : "Key cleared.");
     render();
   });
 
-  el.pills.addEventListener("click", function (event) {
-    var btn = event.target.closest(".pill");
-    if (!btn) return;
-    state.status = btn.getAttribute("data-status") || "all";
-    Array.prototype.forEach.call(el.pills.querySelectorAll(".pill"), function (p) {
-      p.classList.toggle("active", p === btn);
-    });
-    render();
+  el.adminClear.addEventListener("click", function () {
+    state.apiKey = "";
+    el.adminInput.value = "";
+    try { localStorage.removeItem(KEY_STORE); } catch (err) {}
+    toast("info", "Admin key cleared", "Remove buttons are locked again.");
   });
 
-  el.sort.addEventListener("change", function (event) {
-    state.sort = event.target.value;
-    render();
-  });
+  document.getElementById("emptyRefresh").addEventListener("click", function () { fetchStatus(); });
 
-  el.grid.addEventListener("click", function (event) {
-    var btn = event.target.closest("[data-delete]");
-    if (!btn) return;
-    deletePlayer(btn.getAttribute("data-delete"));
-  });
-
-  el.refreshBtn.addEventListener("click", function () { load(); });
-
-  el.pauseBtn.addEventListener("click", function () {
-    state.paused = !state.paused;
-    el.pauseBtn.textContent = state.paused ? "Sambung" : "Jeda";
-    el.liveBadge.classList.toggle("paused", state.paused);
-    el.liveText.textContent = state.paused ? "Dijeda" : "Langsung";
-    if (!state.paused) { state.countdown = REFRESH_MS / 1000; }
-  });
-
-  el.adminBtn.addEventListener("click", function () {
-    el.adminPanel.classList.toggle("hidden");
-    if (!el.adminPanel.classList.contains("hidden")) {
-      el.apiKeyInput.value = state.apiKey;
-      el.apiKeyInput.focus();
+  document.getElementById("emptyCopy").addEventListener("click", function () {
+    var snippet =
+      "Tab 'Web' -> URL: https://afk-monitor.pages.dev\n" +
+      "Tab 'Web' -> API Secret: " + (state.apiKey || "<your API_SECRET>") + "\n" +
+      "Enable 'Send to Web Dashboard'\n" +
+      "Tab 'Status' -> Start reporting";
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(snippet).then(
+        function () { toast("ok", "Copied", "Setup snippet is on your clipboard."); },
+        function () { toast("err", "Copy failed", "Select the text manually."); }
+      );
+    } else {
+      toast("info", "Clipboard unavailable", snippet.replace(/\n/g, " | "));
     }
   });
 
-  el.saveKeyBtn.addEventListener("click", function () {
-    state.apiKey = el.apiKeyInput.value.trim();
-    try {
-      if (state.apiKey) localStorage.setItem(STORE_KEY, state.apiKey);
-      else localStorage.removeItem(STORE_KEY);
-    } catch (err) { /* storan mungkin disekat */ }
-    render();
-    toast(state.apiKey ? "Kunci admin disimpan." : "Kunci admin dihapus.", "ok");
-    el.adminPanel.classList.add("hidden");
+  document.addEventListener("keydown", function (event) {
+    if (event.key === "/" && document.activeElement !== el.search) {
+      event.preventDefault();
+      el.search.focus();
+    }
+    if (event.key === "Escape" && document.activeElement === el.search) {
+      el.search.value = "";
+      state.q = "";
+      render();
+      el.search.blur();
+    }
   });
 
-  el.clearKeyBtn.addEventListener("click", function () {
-    state.apiKey = "";
-    el.apiKeyInput.value = "";
-    try { localStorage.removeItem(STORE_KEY); } catch (err) { /* senyap */ }
-    render();
-    toast("Kunci admin dihapus.", "ok");
+  window.addEventListener("beforeinstallprompt", function (event) {
+    event.preventDefault();
+    state.installEvent = event;
+    el.btnInstall.hidden = false;
   });
 
-  el.exportJsonBtn.addEventListener("click", exportJson);
-  el.exportCsvBtn.addEventListener("click", exportCsv);
-
-  el.beepBtn.addEventListener("click", function () {
-    state.beep = !state.beep;
-    el.beepBtn.textContent = "Beep: " + (state.beep ? "On" : "Off");
-    el.beepBtn.setAttribute("aria-pressed", state.beep ? "true" : "false");
-    el.beepBtn.classList.toggle("primary", state.beep);
-    try { localStorage.setItem(STORE_BEEP, state.beep ? "1" : "0"); } catch (err) { /* senyap */ }
-    if (state.beep) { toast("Beep amaran dihidupkan.", "ok"); beep(); }
+  el.btnInstall.addEventListener("click", function () {
+    if (!state.installEvent) return;
+    state.installEvent.prompt();
+    state.installEvent.userChoice.then(function () {
+      state.installEvent = null;
+      el.btnInstall.hidden = true;
+    });
   });
 
-  /* ---------- Permulaan ---------- */
+  window.addEventListener("online", function () { fetchStatus(); });
+  window.addEventListener("offline", function () { setLive("offline", "no connection"); });
+
+  /* ---------------- boot ---------------- */
 
   try {
-    state.apiKey = localStorage.getItem(STORE_KEY) || "";
-    state.beep = localStorage.getItem(STORE_BEEP) === "1";
-  } catch (err) {
-    state.apiKey = "";
-    state.beep = false;
+    state.apiKey = localStorage.getItem(KEY_STORE) || "";
+    el.adminInput.value = state.apiKey;
+  } catch (err) {}
+
+  fetchStatus();
+  setInterval(function () {
+    if (!state.paused && !document.hidden) fetchStatus();
+  }, REFRESH_MS);
+  setInterval(tickDurations, 1000);
+
+  var params = new URLSearchParams(location.search);
+  if (params.get("action") === "refresh") fetchStatus();
+  if (params.get("action") === "export" && state.players.length) {
+    exportJSON();
+    exportCSV();
   }
 
-  if (el.apiKeyInput) el.apiKeyInput.value = state.apiKey;
-  if (state.beep) {
-    el.beepBtn.textContent = "Beep: On";
-    el.beepBtn.setAttribute("aria-pressed", "true");
-    el.beepBtn.classList.add("primary");
+  if ("serviceWorker" in navigator) {
+    window.addEventListener("load", function () {
+      navigator.serviceWorker.register("/sw.js").catch(function (err) {
+        console.warn("[afk-monitor] service worker registration failed", err);
+      });
+    });
   }
-
-  load();
-
-  window.setInterval(function () {
-    if (state.paused) {
-      el.countdown.textContent = "0";
-      return;
-    }
-    state.countdown -= 1;
-    if (state.countdown <= 0) {
-      state.countdown = REFRESH_MS / 1000;
-      load();
-    }
-    el.countdown.textContent = String(Math.max(0, state.countdown));
-  }, 1000);
-
-  window.setInterval(function () {
-    if (state.paused || state.loading) return;
-    if (!state.paused && state.countdown > 0) return;
-  }, 1000);
 })();
 </script>
 </body>

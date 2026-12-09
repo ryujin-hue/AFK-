@@ -1,10 +1,19 @@
 /**
  * POST /api/update
  * Header: x-api-key: <API_SECRET>
- * Body: { player, userId, game, type, duration, ping, pingMs, antiAfk, autoClick,
- *         stats, placeId, gameId }
+ * Body: {
+ *   player, userId, game, gameType, type, duration, startedAt,
+ *   ping, pingMs, antiAfk, autoClick, stats, extra, placeId, gameId
+ * }
  *
- * Menyimpan status pemain di KV (AFK_KV) dengan TTL 24 jam.
+ * startedAt  : unix timestamp (seconds) when the AFK session started -> the
+ *              dashboard derives the live duration from it, no client clock needed.
+ * gameType   : machine key for the detected genre ("rpg", "simulator", ...).
+ * extra      : game-specific stats (level, coins, ...) shown as chips.
+ *
+ * Records live in KV under "player:<name>" with a 24h TTL, and every player is
+ * also registered in "index:players" so the dashboard shows new players at once
+ * instead of waiting for the (edge-cached) KV key list.
  */
 
 const KV_PREFIX = "player:";
@@ -26,20 +35,44 @@ const toNumber = (value, fallback) => {
   return Number.isFinite(n) ? n : fallback;
 };
 
-/* Indeks pemain: KV list() boleh cached di edge sehingga ~60 saat, jadi senarai
- * pemain baharu kadangkala tidak muncul serta-merta. Indeks ini ditulis bersama
- * rekod supaya papan pemantau boleh terus memaparkannya. */
-async function bacaIndeks(env) {
+const cleanText = (value, fallback, maxLength) => {
+  const text = String(value == null ? "" : value).trim();
+  if (!text) return fallback;
+  return text.slice(0, maxLength || 200);
+};
+
+/* Game-specific stats are an arbitrary key/value map: keep it small and flat. */
+function sanitizeExtra(extra) {
+  if (!extra || typeof extra !== "object" || Array.isArray(extra)) return {};
+  const out = {};
+  let count = 0;
+  for (const key of Object.keys(extra)) {
+    if (count >= 8) break;
+    const name = cleanText(key, "", 32);
+    if (!name) continue;
+    const value = extra[key];
+    const raw =
+      typeof value === "number" || typeof value === "boolean"
+        ? String(value)
+        : cleanText(value, "", 40);
+    if (!raw) continue;
+    out[name] = raw;
+    count += 1;
+  }
+  return out;
+}
+
+async function readIndex(env) {
   try {
     const data = await env.AFK_KV.get(INDEX_KEY, "json");
     if (!Array.isArray(data)) return [];
-    return data.filter((e) => e && typeof e.name === "string");
+    return data.filter((entry) => entry && typeof entry.name === "string");
   } catch (err) {
     return [];
   }
 }
 
-async function tulisIndeks(env, entries) {
+async function writeIndex(env, entries) {
   await env.AFK_KV.put(INDEX_KEY, JSON.stringify(entries), {
     expirationTtl: TTL_SECONDS,
   });
@@ -49,36 +82,37 @@ export async function onRequestPost(context) {
   const { request, env } = context;
 
   if (!env.AFK_KV) {
-    return json({ ok: false, error: "KV binding AFK_KV tidak dijumpai." }, 500);
+    return json({ ok: false, error: "KV binding AFK_KV is missing." }, 500);
   }
 
   if (!env.API_SECRET) {
-    return json({ ok: false, error: "API_SECRET belum ditetapkan." }, 500);
+    return json({ ok: false, error: "API_SECRET is not set." }, 500);
   }
 
   const apiKey = request.headers.get("x-api-key");
   if (!apiKey || apiKey !== env.API_SECRET) {
-    return json({ ok: false, error: "Kunci API tidak sah." }, 401);
+    return json({ ok: false, error: "Invalid API key." }, 401);
   }
 
   let payload;
   try {
     payload = await request.json();
   } catch (err) {
-    return json({ ok: false, error: "Body bukan JSON yang sah." }, 400);
+    return json({ ok: false, error: "Body is not valid JSON." }, 400);
   }
 
   if (!payload || typeof payload !== "object") {
-    return json({ ok: false, error: "Payload kosong." }, 400);
+    return json({ ok: false, error: "Empty payload." }, 400);
   }
 
-  const player = String(payload.player || "").trim();
+  const player = cleanText(payload.player, "", 64);
   if (!player) {
-    return json({ ok: false, error: "Medan 'player' diperlukan." }, 400);
+    return json({ ok: false, error: "Field 'player' is required." }, 400);
   }
 
   const key = KV_PREFIX + player;
   const now = Date.now();
+  const startedAt = toNumber(payload.startedAt, 0);
 
   let history = [];
   try {
@@ -100,14 +134,17 @@ export async function onRequestPost(context) {
   const record = {
     player,
     userId: toNumber(payload.userId, 0),
-    game: String(payload.game || "Tidak Diketahui"),
-    type: String(payload.type || "Umum / Lain-lain"),
-    duration: String(payload.duration || "0j 0m 0s"),
+    game: cleanText(payload.game, "Unknown game", 80),
+    gameType: cleanText(payload.gameType, "other", 32),
+    type: cleanText(payload.type, "Other", 48),
+    duration: cleanText(payload.duration, "0h 00m 00s", 32),
+    startedAt: startedAt > 0 ? Math.floor(startedAt) : 0,
     ping: pingMs,
     pingMs,
     antiAfk: toNumber(payload.antiAfk, 0),
     autoClick: Boolean(payload.autoClick),
-    stats: typeof payload.stats === "string" ? payload.stats : "",
+    stats: cleanText(payload.stats, "", 160),
+    extra: sanitizeExtra(payload.extra),
     placeId: toNumber(payload.placeId, 0),
     gameId: toNumber(payload.gameId, 0),
     updatedAt: now,
@@ -119,19 +156,19 @@ export async function onRequestPost(context) {
       expirationTtl: TTL_SECONDS,
     });
   } catch (err) {
-    return json({ ok: false, error: "Gagal menulis ke KV: " + String(err) }, 500);
+    return json({ ok: false, error: "Failed to write to KV: " + String(err) }, 500);
   }
 
-  /* Kemas kini indeks pemain (buang entri lama supaya indeks tidak membesar). */
+  /* Keep the player index fresh (drops stale entries so it cannot grow forever). */
   try {
-    const index = await bacaIndeks(env);
+    const index = await readIndex(env);
     const fresh = index.filter(
-      (e) => e.name !== player && Number(e.updatedAt || 0) > now - TTL_SECONDS * 1000
+      (entry) => entry.name !== player && Number(entry.updatedAt || 0) > now - TTL_SECONDS * 1000
     );
     fresh.push({ name: player, updatedAt: now });
-    await tulisIndeks(env, fresh);
+    await writeIndex(env, fresh);
   } catch (err) {
-    /* Indeks hanya pembantu: senarai KV masih berfungsi tanpa ia. */
+    /* The index is only an accelerator: the KV key list still works without it. */
   }
 
   return json({ ok: true, player, updatedAt: now, historySize: history.length });
@@ -141,5 +178,5 @@ export async function onRequest(context) {
   if (context.request.method === "POST") {
     return onRequestPost(context);
   }
-  return json({ ok: false, error: "Guna POST untuk endpoint ini." }, 405);
+  return json({ ok: false, error: "Use POST for this endpoint." }, 405);
 }

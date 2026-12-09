@@ -1,10 +1,10 @@
 /**
  * GET /api/status
- * Memulangkan semua pemain dalam AFK_KV, disusun ikut updatedAt terbaharu.
+ * Returns every tracked player from AFK_KV, newest report first.
  *
- * Nama pemain diambil daripada indeks (index:players) dan digabungkan dengan
- * senarai KV supaya pemain baharu dipaparkan serta-merta walaupun senarai KV
- * masih cached di edge.
+ * Player names come from the "index:players" index merged with the KV key list,
+ * so a player that just reported shows up immediately instead of waiting for the
+ * edge-cached KV list to expire.
  */
 
 const KV_PREFIX = "player:";
@@ -24,7 +24,7 @@ export async function onRequestGet(context) {
   const { env } = context;
 
   if (!env.AFK_KV) {
-    return json({ ok: false, error: "KV binding AFK_KV tidak dijumpai.", players: [] }, 500);
+    return json({ ok: false, error: "KV binding AFK_KV is missing.", players: [] }, 500);
   }
 
   const names = new Set();
@@ -39,7 +39,7 @@ export async function onRequestGet(context) {
       }
     }
   } catch (err) {
-    /* indeks optional; senarai KV di bawah tetap digunakan */
+    /* index is optional; the KV key list below still works without it */
   }
 
   try {
@@ -56,15 +56,14 @@ export async function onRequestGet(context) {
       cursor = page.cursor;
     }
   } catch (err) {
-    return json({ ok: false, error: "Gagal membaca KV: " + String(err), players: [] }, 500);
+    return json({ ok: false, error: "Failed to read KV: " + String(err), players: [] }, 500);
   }
 
   const players = [];
-  const list = Array.from(names);
 
   try {
     const values = await Promise.all(
-      list.map((name) => env.AFK_KV.get(KV_PREFIX + name, "json"))
+      Array.from(names).map((name) => env.AFK_KV.get(KV_PREFIX + name, "json"))
     );
 
     for (const value of values) {
@@ -73,7 +72,7 @@ export async function onRequestGet(context) {
       }
     }
   } catch (err) {
-    return json({ ok: false, error: "Gagal membaca KV: " + String(err), players: [] }, 500);
+    return json({ ok: false, error: "Failed to read KV: " + String(err), players: [] }, 500);
   }
 
   players.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
@@ -90,5 +89,5 @@ export async function onRequest(context) {
   if (context.request.method === "GET") {
     return onRequestGet(context);
   }
-  return json({ ok: false, error: "Guna GET untuk endpoint ini." }, 405);
+  return json({ ok: false, error: "Use GET for this endpoint." }, 405);
 }
