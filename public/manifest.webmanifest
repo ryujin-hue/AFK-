@@ -1,15 +1,15 @@
 {
-  "name": "AFK Monitor — Roblox AFK Dashboard",
+  "name": "AFK Monitor — Telemetry HUD",
   "short_name": "AFK Monitor",
-  "description": "Live dashboard that tracks Roblox AFK sessions, ping and game stats.",
+  "description": "Papan pemantau telemetri AFK Roblox: tempoh langsung, ping, FPS, stat gains dan status offline serentak.",
   "start_url": "/",
   "scope": "/",
   "id": "/",
   "display": "standalone",
   "orientation": "any",
-  "background_color": "#070913",
-  "theme_color": "#070913",
-  "lang": "en",
+  "background_color": "#090A0D",
+  "theme_color": "#090A0D",
+  "lang": "ms",
   "dir": "ltr",
   "categories": ["utilities", "productivity", "games"],
   "icons": [
@@ -18,7 +18,7 @@
     { "src": "/icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ],
   "shortcuts": [
-    { "name": "Refresh players", "short_name": "Refresh", "url": "/?action=refresh" },
-    { "name": "Export JSON", "short_name": "Export", "url": "/?action=export" }
+    { "name": "Refresh akaun", "short_name": "Refresh", "url": "/?action=refresh" },
+    { "name": "Eksport JSON", "short_name": "Eksport", "url": "/?action=export" }
   ]
 }

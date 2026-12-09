@@ -1,519 +1,519 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="ms">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-<meta name="theme-color" content="#070913" />
+<meta name="theme-color" content="#090A0D" />
 <meta name="color-scheme" content="dark" />
-<meta name="description" content="AFK Monitor — live dashboard for Roblox AFK sessions: real-time duration, ping, anti-AFK counters and game-specific stats." />
+<meta name="description" content="AFK Monitor - papan pemantau telemetri AFK Roblox: tempoh langsung, ping, FPS, stat gains dan status offline serentak." />
 <meta name="apple-mobile-web-app-capable" content="yes" />
 <meta name="mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
 <meta name="apple-mobile-web-app-title" content="AFK Monitor" />
 <meta name="application-name" content="AFK Monitor" />
-<meta property="og:title" content="AFK Monitor" />
-<meta property="og:description" content="Live Roblox AFK monitoring dashboard." />
-<meta property="og:type" content="website" />
-<title>AFK Monitor — Live AFK Dashboard</title>
+<title>AFK Monitor // Telemetry HUD</title>
 
 <link rel="manifest" href="/manifest.webmanifest" />
 <link rel="icon" href="/icons/favicon.png" sizes="32x32" />
 <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;900&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet" />
 
 <style>
 :root {
-  --bg: #070913;
-  --bg-2: #0b0f1e;
-  --panel: rgba(16, 22, 40, 0.72);
-  --panel-solid: #101628;
-  --stroke: rgba(148, 163, 184, 0.14);
-  --stroke-strong: rgba(148, 163, 184, 0.26);
-  --cyan: #00f5ff;
-  --purple: #a855f7;
-  --emerald: #22c55e;
-  --amber: #f59e0b;
-  --rose: #fb7185;
-  --text: #e9edf9;
-  --muted: #94a3b8;
-  --dim: #64748b;
-  --radius: 16px;
-  --radius-sm: 10px;
-  --gap: 16px;
-  --font-body: "Plus Jakarta Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
-  --font-display: "Orbitron", "Plus Jakarta Sans", sans-serif;
-  --shadow: 0 18px 48px rgba(2, 6, 23, 0.55);
+  --carbon: #090A0D;
+  --slate-1: #111318;
+  --slate-2: #171A21;
+  --slate-3: #1D212A;
+  --line: #232834;
+  --line-soft: #1A1E26;
+  --lime: #B8FF3B;
+  --amber: #FFB020;
+  --crimson: #FF4757;
+  --ice: #38BDF8;
+  --text: #E7EAF2;
+  --muted: #8A93A6;
+  --dim: #5C6478;
+  --radius: 14px;
+  --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --sans: "Space Grotesk", system-ui, -apple-system, "Segoe UI", sans-serif;
 }
 
 * { box-sizing: border-box; }
 html, body { margin: 0; padding: 0; }
-html { -webkit-text-size-adjust: 100%; }
-
 body {
   min-height: 100dvh;
-  background: var(--bg);
+  background: var(--carbon);
   color: var(--text);
-  font-family: var(--font-body);
-  font-size: 15px;
+  font-family: var(--sans);
+  font-size: 14px;
   line-height: 1.45;
-  overflow-x: hidden;
   -webkit-font-smoothing: antialiased;
+  overflow-x: hidden;
 }
-
 body::before {
   content: "";
   position: fixed;
   inset: 0;
   pointer-events: none;
-  z-index: -2;
-  background:
-    radial-gradient(900px 480px at 12% -8%, rgba(0, 245, 255, 0.13), transparent 62%),
-    radial-gradient(760px 420px at 92% 4%, rgba(168, 85, 247, 0.14), transparent 60%),
-    radial-gradient(700px 520px at 50% 110%, rgba(34, 197, 94, 0.08), transparent 62%),
-    linear-gradient(180deg, var(--bg-2), var(--bg) 58%);
-}
-
-body::after {
-  content: "";
-  position: fixed;
-  inset: 0;
-  pointer-events: none;
   z-index: -1;
-  opacity: 0.5;
-  background-image:
-    linear-gradient(rgba(148, 163, 184, 0.045) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(148, 163, 184, 0.045) 1px, transparent 1px);
-  background-size: 44px 44px;
-  mask-image: radial-gradient(circle at 50% 22%, #000 20%, transparent 78%);
-  -webkit-mask-image: radial-gradient(circle at 50% 22%, #000 20%, transparent 78%);
+  background:
+    radial-gradient(760px 420px at 8% -6%, rgba(56, 189, 248, 0.10), transparent 60%),
+    radial-gradient(680px 380px at 96% 2%, rgba(184, 255, 59, 0.07), transparent 62%),
+    radial-gradient(900px 520px at 50% 112%, rgba(255, 71, 87, 0.06), transparent 64%);
 }
-
-h1, h2, h3 { margin: 0; font-family: var(--font-display); letter-spacing: 0.02em; }
+h1, h2, h3 { margin: 0; font-weight: 700; letter-spacing: 0.01em; }
 button, input, select { font-family: inherit; font-size: inherit; color: inherit; }
 button { cursor: pointer; border: 0; background: none; }
+img { display: block; }
 
 /* ---------- Top bar ---------- */
 .topbar {
-  position: sticky;
-  top: 0;
-  z-index: 40;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
-  padding: 14px clamp(14px, 3vw, 32px);
-  padding-top: max(14px, env(safe-area-inset-top));
-  background: rgba(7, 9, 19, 0.78);
-  backdrop-filter: blur(18px);
-  -webkit-backdrop-filter: blur(18px);
-  border-bottom: 1px solid var(--stroke);
+  position: sticky; top: 0; z-index: 40;
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 12px; flex-wrap: wrap;
+  padding: 12px clamp(12px, 3vw, 28px);
+  padding-top: max(12px, env(safe-area-inset-top));
+  background: rgba(9, 10, 13, 0.9);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border-bottom: 1px solid var(--line);
 }
-
-.brand { display: flex; align-items: center; gap: 12px; min-width: 0; }
-.logo {
-  width: 42px; height: 42px;
+.brand { display: flex; align-items: center; gap: 11px; min-width: 0; }
+.brand__mark {
+  width: 36px; height: 36px; flex: none;
   display: grid; place-items: center;
-  border-radius: 12px;
-  border: 1px solid rgba(0, 245, 255, 0.32);
-  background: linear-gradient(160deg, rgba(0, 245, 255, 0.14), rgba(168, 85, 247, 0.12));
-  box-shadow: 0 0 26px rgba(0, 245, 255, 0.18);
-  flex: none;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: linear-gradient(150deg, rgba(184, 255, 59, 0.14), rgba(56, 189, 248, 0.10));
 }
-.logo svg { width: 24px; height: 24px; }
-.brand h1 { font-size: 19px; font-weight: 900; letter-spacing: 0.09em; }
-.brand p { margin: 2px 0 0; font-size: 11px; color: var(--dim); letter-spacing: 0.14em; text-transform: uppercase; }
+.brand__mark svg { width: 20px; height: 20px; }
+.brand h1 { font-size: 15px; letter-spacing: 0.16em; text-transform: uppercase; }
+.brand p { margin: 1px 0 0; font-family: var(--mono); font-size: 10px; color: var(--dim); letter-spacing: 0.1em; }
+.topbar__actions { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
 
-.topbar-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-
-.live-pill {
-  display: inline-flex; align-items: center; gap: 8px;
-  padding: 7px 13px;
+.status-pill {
+  display: inline-flex; align-items: center; gap: 7px;
+  padding: 6px 11px;
+  border: 1px solid var(--line);
   border-radius: 999px;
-  border: 1px solid rgba(34, 197, 94, 0.32);
-  background: rgba(34, 197, 94, 0.1);
-  color: #86efac;
-  font-size: 11px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase;
+  background: var(--slate-1);
+  font-family: var(--mono);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  color: var(--muted);
 }
-.live-pill .dot {
+.status-pill .radar {
   width: 7px; height: 7px; border-radius: 50%;
-  background: var(--emerald);
-  box-shadow: 0 0 0 0 rgba(34, 197, 94, 0.65);
-  animation: pulse 2.2s infinite;
+  background: var(--lime);
+  box-shadow: 0 0 0 0 rgba(184, 255, 59, 0.6);
+  animation: radar 2s infinite;
 }
-.live-pill.paused { border-color: rgba(245, 158, 11, 0.35); background: rgba(245, 158, 11, 0.1); color: #fcd34d; }
-.live-pill.paused .dot { background: var(--amber); animation: none; }
-.live-pill.offline { border-color: rgba(251, 113, 133, 0.35); background: rgba(251, 113, 133, 0.1); color: #fda4af; }
-.live-pill.offline .dot { background: var(--rose); animation: none; }
-@keyframes pulse {
-  0% { box-shadow: 0 0 0 0 rgba(34, 197, 94, 0.6); }
-  70% { box-shadow: 0 0 0 9px rgba(34, 197, 94, 0); }
-  100% { box-shadow: 0 0 0 0 rgba(34, 197, 94, 0); }
+.status-pill.is-paused { color: var(--amber); border-color: rgba(255, 176, 32, 0.35); }
+.status-pill.is-paused .radar { background: var(--amber); animation: none; }
+.status-pill.is-offline { color: var(--crimson); border-color: rgba(255, 71, 87, 0.35); }
+.status-pill.is-offline .radar { background: var(--crimson); animation: none; }
+@keyframes radar {
+  0% { box-shadow: 0 0 0 0 rgba(184, 255, 59, 0.55); }
+  70% { box-shadow: 0 0 0 8px rgba(184, 255, 59, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(184, 255, 59, 0); }
 }
 
 .btn {
-  display: inline-flex; align-items: center; gap: 7px;
-  padding: 8px 14px;
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--stroke-strong);
-  background: rgba(148, 163, 184, 0.07);
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 7px 12px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--slate-1);
   color: var(--text);
-  font-size: 13px; font-weight: 600;
-  transition: background 0.22s ease, border-color 0.22s ease, transform 0.22s ease, color 0.22s ease;
+  font-size: 12.5px; font-weight: 500;
+  transition: border-color 0.22s ease, background 0.22s ease, transform 0.15s ease, color 0.22s ease;
   white-space: nowrap;
 }
-.btn:hover { background: rgba(148, 163, 184, 0.14); border-color: rgba(0, 245, 255, 0.42); }
+.btn:hover { border-color: var(--ice); color: var(--ice); }
 .btn:active { transform: translateY(1px); }
-.btn.accent {
-  border-color: rgba(0, 245, 255, 0.45);
-  background: linear-gradient(135deg, rgba(0, 245, 255, 0.18), rgba(168, 85, 247, 0.18));
-  color: #d9fbff;
-}
-.btn.accent:hover { box-shadow: 0 0 22px rgba(0, 245, 255, 0.22); }
-.btn.ghost { background: transparent; }
+.btn--lime { border-color: rgba(184, 255, 59, 0.45); color: var(--lime); background: rgba(184, 255, 59, 0.08); }
+.btn--lime:hover { background: rgba(184, 255, 59, 0.16); }
+.btn--danger:hover { border-color: var(--crimson); color: var(--crimson); }
 .btn[hidden] { display: none; }
-.btn .ico { width: 15px; height: 15px; flex: none; }
+.btn svg { width: 14px; height: 14px; flex: none; }
 
 /* ---------- Layout ---------- */
 main {
-  width: min(1320px, 100%);
+  width: min(1400px, 100%);
   margin: 0 auto;
-  padding: clamp(16px, 2.6vw, 28px) clamp(14px, 3vw, 32px) 72px;
-  padding-bottom: max(72px, env(safe-area-inset-bottom));
+  padding: clamp(14px, 2.4vw, 24px) clamp(12px, 3vw, 28px) 64px;
+  padding-bottom: max(64px, env(safe-area-inset-bottom));
 }
 
-/* ---------- KPI row ---------- */
-.kpis {
+/* ---------- Bento KPI strip ---------- */
+.kpi-strip {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(178px, 1fr));
-  gap: var(--gap);
-  margin-bottom: var(--gap);
+  grid-template-columns: repeat(6, 1fr);
+  gap: 10px;
+  margin-bottom: 14px;
 }
 .kpi {
   position: relative;
-  overflow: hidden;
-  padding: 16px 18px;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
   border-radius: var(--radius);
-  border: 1px solid var(--stroke);
-  background: var(--panel);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
-  box-shadow: var(--shadow);
+  background: linear-gradient(160deg, var(--slate-2), var(--slate-1));
+  overflow: hidden;
 }
 .kpi::after {
   content: "";
-  position: absolute; inset: 0 0 auto 0; height: 2px;
-  background: linear-gradient(90deg, var(--accent, var(--cyan)), transparent 72%);
-  opacity: 0.75;
+  position: absolute; right: -18px; top: -18px;
+  width: 70px; height: 70px; border-radius: 50%;
+  background: var(--accent, var(--ice));
+  opacity: 0.07;
 }
-.kpi .k {
+.kpi--wide { grid-column: span 2; }
+.kpi__k {
   display: block;
-  font-size: 10px; font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase;
+  font-family: var(--mono);
+  font-size: 9.5px; letter-spacing: 0.16em; text-transform: uppercase;
   color: var(--dim);
 }
-.kpi .v {
-  display: block;
-  margin-top: 6px;
-  font-family: var(--font-display);
-  font-size: clamp(22px, 3.4vw, 30px);
-  font-weight: 700;
-  letter-spacing: 0.01em;
+.kpi__v {
+  display: block; margin-top: 6px;
+  font-family: var(--mono); font-weight: 700;
+  font-size: clamp(20px, 3vw, 28px);
   color: var(--accent, var(--text));
+  font-variant-numeric: tabular-nums;
 }
-.kpi .s { display: block; margin-top: 3px; font-size: 11px; color: var(--dim); }
-.kpi.cyan { --accent: var(--cyan); }
-.kpi.purple { --accent: var(--purple); }
-.kpi.emerald { --accent: var(--emerald); }
-.kpi.amber { --accent: var(--amber); }
-.kpi.rose { --accent: var(--rose); }
+.kpi__s { display: block; margin-top: 2px; font-size: 11px; color: var(--muted); }
+.kpi--ice { --accent: var(--ice); }
+.kpi--lime { --accent: var(--lime); }
+.kpi--crimson { --accent: var(--crimson); }
+.kpi--amber { --accent: var(--amber); }
 
 /* ---------- Toolbar ---------- */
 .toolbar {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
-  padding: 12px;
-  margin-bottom: var(--gap);
+  display: flex; align-items: center; gap: 9px; flex-wrap: wrap;
+  padding: 10px;
+  margin-bottom: 14px;
+  border: 1px solid var(--line);
   border-radius: var(--radius);
-  border: 1px solid var(--stroke);
-  background: var(--panel);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
+  background: var(--slate-1);
 }
-.search {
-  position: relative;
-  flex: 1 1 260px;
-  min-width: 200px;
-}
+.search { position: relative; flex: 1 1 220px; min-width: 190px; }
 .search input {
   width: 100%;
-  padding: 10px 14px 10px 38px;
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--stroke-strong);
-  background: rgba(2, 6, 23, 0.55);
+  padding: 9px 12px 9px 34px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--carbon);
   outline: none;
   transition: border-color 0.2s ease, box-shadow 0.2s ease;
 }
-.search input:focus { border-color: rgba(0, 245, 255, 0.55); box-shadow: 0 0 0 3px rgba(0, 245, 255, 0.12); }
-.search svg { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); width: 15px; height: 15px; opacity: 0.5; }
-
-.chips { display: flex; gap: 7px; flex-wrap: wrap; align-items: center; }
-.chip {
-  display: inline-flex; align-items: center; gap: 6px;
-  padding: 6px 12px;
-  border-radius: 999px;
-  border: 1px solid var(--stroke-strong);
-  background: rgba(148, 163, 184, 0.06);
-  color: var(--muted);
-  font-size: 12px; font-weight: 600;
-  transition: all 0.22s ease;
-}
-.chip:hover { color: var(--text); border-color: rgba(0, 245, 255, 0.4); }
-.chip.on { background: rgba(0, 245, 255, 0.14); border-color: rgba(0, 245, 255, 0.5); color: #b9f7ff; }
-.chip .dotc { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
-
-.select {
-  padding: 9px 12px;
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--stroke-strong);
-  background: rgba(2, 6, 23, 0.55);
+.search input:focus { border-color: var(--ice); box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.12); }
+.search svg { position: absolute; left: 11px; top: 50%; transform: translateY(-50%); width: 14px; height: 14px; color: var(--dim); }
+select.input {
+  padding: 9px 11px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--carbon);
   outline: none;
-  font-size: 13px;
+  font-size: 12.5px;
 }
-.switch {
-  display: inline-flex; align-items: center; gap: 9px;
-  font-size: 13px; font-weight: 600; color: var(--muted);
-  cursor: pointer; user-select: none;
+.pills { display: flex; gap: 6px; }
+.pill {
+  padding: 7px 12px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--slate-2);
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase;
+  transition: all 0.2s ease;
 }
-.switch input { position: absolute; opacity: 0; pointer-events: none; }
-.switch .track {
-  width: 38px; height: 21px; border-radius: 999px;
-  background: rgba(148, 163, 184, 0.22);
-  border: 1px solid var(--stroke-strong);
-  position: relative;
-  transition: background 0.22s ease;
+.pill:hover { color: var(--text); }
+.pill.is-on { background: rgba(56, 189, 248, 0.12); border-color: rgba(56, 189, 248, 0.5); color: var(--ice); }
+.pill.is-on.is-lime { background: rgba(184, 255, 59, 0.12); border-color: rgba(184, 255, 59, 0.5); color: var(--lime); }
+.pill.is-on.is-crimson { background: rgba(255, 71, 87, 0.12); border-color: rgba(255, 71, 87, 0.5); color: var(--crimson); }
+.next-refresh {
+  margin-left: auto;
+  font-family: var(--mono); font-size: 11px; color: var(--dim);
+  display: inline-flex; align-items: center; gap: 6px;
 }
-.switch .track::after {
-  content: ""; position: absolute; top: 2px; left: 2px;
-  width: 15px; height: 15px; border-radius: 50%;
-  background: #cbd5e1;
-  transition: transform 0.22s ease, background 0.22s ease;
-}
-.switch input:checked + .track { background: rgba(0, 245, 255, 0.35); }
-.switch input:checked + .track::after { transform: translateX(17px); background: var(--cyan); }
-.switch input:focus-visible + .track { box-shadow: 0 0 0 3px rgba(0, 245, 255, 0.16); }
+.next-refresh b { color: var(--ice); font-weight: 500; }
 
 .admin-key {
   display: none;
   width: 100%;
-  gap: 10px;
-  align-items: center;
-  padding: 12px;
-  border-radius: var(--radius-sm);
-  border: 1px dashed rgba(0, 245, 255, 0.4);
-  background: rgba(0, 245, 255, 0.06);
+  gap: 8px; align-items: center; flex-wrap: wrap;
+  padding: 10px;
+  border: 1px dashed rgba(56, 189, 248, 0.4);
+  border-radius: 10px;
+  background: rgba(56, 189, 248, 0.05);
 }
-.admin-key.open { display: flex; }
+.admin-key.is-open { display: flex; }
 .admin-key input {
-  flex: 1 1 220px;
-  padding: 9px 12px;
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--stroke-strong);
-  background: rgba(2, 6, 23, 0.6);
+  flex: 1 1 200px;
+  padding: 9px 11px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--carbon);
   outline: none;
 }
-.admin-key input:focus { border-color: rgba(0, 245, 255, 0.5); }
-.admin-note { font-size: 11px; color: var(--dim); }
+.admin-key input:focus { border-color: var(--ice); }
+.admin-key small { color: var(--dim); font-size: 11px; }
 
 /* ---------- Player grid ---------- */
 .grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(302px, 1fr));
-  gap: var(--gap);
+  grid-template-columns: repeat(auto-fill, minmax(330px, 1fr));
+  gap: 12px;
 }
 .card {
   position: relative;
-  display: flex;
-  flex-direction: column;
-  gap: 13px;
-  padding: 16px;
+  display: flex; flex-direction: column; gap: 12px;
+  padding: 14px;
+  border: 1px solid var(--line);
   border-radius: var(--radius);
-  border: 1px solid var(--stroke);
-  background: var(--panel);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
-  box-shadow: var(--shadow);
+  background: linear-gradient(165deg, var(--slate-2), var(--slate-1));
   overflow: hidden;
-  transition: transform 0.25s ease, border-color 0.25s ease, box-shadow 0.25s ease;
-  animation: rise 0.32s ease both;
+  transition: border-color 0.25s ease, transform 0.25s ease;
+  animation: boot 0.3s ease both;
 }
-@keyframes rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
-.card:hover { transform: translateY(-3px); border-color: rgba(0, 245, 255, 0.28); }
-.card::before {
+@keyframes boot { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+.card:hover { border-color: #2E3543; transform: translateY(-2px); }
+.card.is-offline { border-color: rgba(255, 71, 87, 0.35); }
+.card.is-offline::before {
   content: "";
-  position: absolute; top: 0; left: 0; right: 0; height: 2px;
-  background: linear-gradient(90deg, var(--accent, var(--cyan)), transparent 78%);
-  opacity: 0.9;
+  position: absolute; inset: 0;
+  background: linear-gradient(180deg, rgba(255, 71, 87, 0.07), transparent 42%);
+  pointer-events: none;
 }
-.card.away { --accent: var(--dim); }
 
-.card-top { display: flex; align-items: flex-start; gap: 11px; }
+.card__head { display: flex; align-items: flex-start; gap: 10px; }
 .avatar {
-  width: 42px; height: 42px; flex: none;
+  width: 44px; height: 44px; flex: none;
+  border-radius: 11px;
+  border: 1px solid var(--line);
+  background: var(--slate-3);
+  overflow: hidden;
   display: grid; place-items: center;
-  border-radius: 12px;
-  font-family: var(--font-display);
-  font-weight: 700; font-size: 15px;
-  color: #04121a;
-  background: linear-gradient(140deg, var(--accent, var(--cyan)), rgba(168, 85, 247, 0.85));
-  box-shadow: 0 6px 18px rgba(0, 245, 255, 0.2);
+  font-family: var(--mono); font-weight: 700; font-size: 14px; color: var(--dim);
 }
-.who { min-width: 0; flex: 1; }
-.name-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.name-row h3 { font-size: 15px; font-weight: 700; letter-spacing: 0.01em; }
-.tag {
-  padding: 2px 8px;
-  border-radius: 999px;
-  font-size: 10px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase;
-  border: 1px solid color-mix(in srgb, var(--accent, var(--cyan)) 45%, transparent);
-  color: var(--accent, var(--cyan));
-  background: color-mix(in srgb, var(--accent, var(--cyan)) 12%, transparent);
-}
-.sub { margin-top: 3px; font-size: 11.5px; color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.icon-btn {
-  width: 28px; height: 28px; flex: none;
-  display: grid; place-items: center;
-  border-radius: 8px;
-  border: 1px solid var(--stroke);
-  color: var(--dim);
-  background: rgba(148, 163, 184, 0.06);
-  transition: all 0.2s ease;
-}
-.icon-btn:hover { color: #fda4af; border-color: rgba(251, 113, 133, 0.5); background: rgba(251, 113, 133, 0.12); }
-
-.duration {
-  display: flex;
-  align-items: baseline;
-  gap: 10px;
-  padding: 12px 14px;
-  border-radius: var(--radius-sm);
-  border: 1px solid rgba(0, 245, 255, 0.16);
-  background: linear-gradient(120deg, rgba(0, 245, 255, 0.09), rgba(168, 85, 247, 0.07));
-}
-.duration .lab {
-  font-size: 9.5px; font-weight: 700; letter-spacing: 0.18em; text-transform: uppercase;
+.avatar img { width: 100%; height: 100%; object-fit: cover; }
+.ident { min-width: 0; flex: 1; }
+.ident__row { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+.ident__row h3 { font-size: 14.5px; }
+.badge {
+  padding: 2px 7px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--slate-3);
+  font-family: var(--mono);
+  font-size: 9.5px; letter-spacing: 0.08em; text-transform: uppercase;
   color: var(--muted);
 }
-.duration .val {
+.ident__sub {
+  margin-top: 3px;
+  font-family: var(--mono);
+  font-size: 11px; color: var(--dim);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.game-icon {
+  width: 30px; height: 30px; flex: none;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  object-fit: cover;
+}
+.state {
+  display: inline-flex; align-items: center; gap: 5px;
+  padding: 3px 8px;
+  border: 1px solid rgba(184, 255, 59, 0.4);
+  border-radius: 999px;
+  background: rgba(184, 255, 59, 0.1);
+  color: var(--lime);
+  font-family: var(--mono);
+  font-size: 9.5px; letter-spacing: 0.1em;
+}
+.state--off { border-color: rgba(255, 71, 87, 0.4); background: rgba(255, 71, 87, 0.1); color: var(--crimson); }
+.state .dot { width: 5px; height: 5px; border-radius: 50%; background: currentColor; animation: blink 1.6s infinite; }
+.state--off .dot { animation: none; }
+@keyframes blink { 0%, 100% { opacity: 1; } 50% { opacity: 0.25; } }
+
+.banner {
+  display: none;
+  align-items: center; gap: 8px;
+  padding: 8px 11px;
+  border: 1px solid rgba(255, 71, 87, 0.45);
+  border-radius: 9px;
+  background: rgba(255, 71, 87, 0.12);
+  color: #FF8A94;
+  font-family: var(--mono);
+  font-size: 11px;
+  letter-spacing: 0.04em;
+}
+.card.is-offline .banner { display: flex; }
+.banner b { color: var(--crimson); font-weight: 700; }
+
+.timer {
+  display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap;
+  padding: 11px 13px;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  background: var(--carbon);
+}
+.timer__label {
+  font-family: var(--mono);
+  font-size: 9px; letter-spacing: 0.18em; text-transform: uppercase;
+  color: var(--dim);
+}
+.timer__value {
   margin-left: auto;
-  font-family: var(--font-display);
-  font-size: clamp(19px, 2.6vw, 23px);
-  font-weight: 700;
-  color: #b9f7ff;
-  text-shadow: 0 0 22px rgba(0, 245, 255, 0.35);
+  font-family: var(--mono); font-weight: 700;
+  font-size: clamp(18px, 2.4vw, 22px);
+  color: var(--lime);
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 0 20px rgba(184, 255, 59, 0.25);
+}
+.card.is-offline .timer__value { color: var(--muted); text-shadow: none; }
+.timer__state {
+  width: 100%;
+  font-family: var(--mono);
+  font-size: 9.5px; letter-spacing: 0.12em; text-transform: uppercase;
+  color: var(--lime);
+}
+.card.is-offline .timer__state { color: var(--crimson); }
+
+.metrics {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 7px;
+}
+.metric {
+  padding: 8px 9px;
+  border: 1px solid var(--line-soft);
+  border-radius: 9px;
+  background: var(--carbon);
+}
+.metric span {
+  display: block;
+  font-family: var(--mono);
+  font-size: 8.5px; letter-spacing: 0.14em; text-transform: uppercase;
+  color: var(--dim);
+}
+.metric b {
+  display: block; margin-top: 3px;
+  font-family: var(--mono); font-weight: 500; font-size: 13px;
+  color: var(--text);
   font-variant-numeric: tabular-nums;
 }
+.metric b.good { color: var(--lime); }
+.metric b.warn { color: var(--amber); }
+.metric b.bad { color: var(--crimson); }
+.metric b.mute { color: var(--dim); }
 
-.metrics { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
-.metric {
-  padding: 9px 10px;
-  border-radius: 10px;
-  border: 1px solid var(--stroke);
-  background: rgba(2, 6, 23, 0.42);
+.spark {
+  border: 1px solid var(--line-soft);
+  border-radius: 9px;
+  background: var(--carbon);
+  padding: 7px 9px 5px;
 }
-.metric .k { display: block; font-size: 9px; font-weight: 700; letter-spacing: 0.12em; color: var(--dim); }
-.metric .v { display: block; margin-top: 3px; font-size: 13px; font-weight: 700; font-family: var(--font-display); white-space: nowrap; }
-.metric .v.good { color: var(--emerald); }
-.metric .v.warn { color: var(--amber); }
-.metric .v.bad { color: var(--rose); }
-.metric .v.mute { color: var(--dim); }
+.spark__head {
+  display: flex; justify-content: space-between;
+  font-family: var(--mono); font-size: 8.5px; letter-spacing: 0.14em;
+  text-transform: uppercase; color: var(--dim);
+  margin-bottom: 3px;
+}
+.spark svg { width: 100%; height: 38px; overflow: visible; }
 
-.stats { display: flex; gap: 6px; flex-wrap: wrap; }
-.stat {
-  padding: 4px 9px;
-  border-radius: 8px;
-  border: 1px solid var(--stroke);
-  background: rgba(148, 163, 184, 0.07);
-  font-size: 11px;
+.stats { display: flex; flex-direction: column; gap: 6px; }
+.stat-row {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  font-family: var(--mono); font-size: 11px;
   color: var(--muted);
 }
-.stat b { color: var(--text); font-weight: 700; font-family: var(--font-display); font-size: 11px; margin-left: 5px; }
+.stat-row .name { color: var(--dim); min-width: 74px; }
+.stat-row .val { color: var(--text); }
+.gain {
+  padding: 1px 7px;
+  border-radius: 6px;
+  background: rgba(184, 255, 59, 0.12);
+  border: 1px solid rgba(184, 255, 59, 0.35);
+  color: var(--lime);
+  font-size: 10.5px;
+}
+.gain.neg { background: rgba(255, 71, 87, 0.12); border-color: rgba(255, 71, 87, 0.35); color: var(--crimson); }
+.no-stats {
+  font-family: var(--mono); font-size: 10.5px; color: var(--dim);
+  padding: 8px 10px;
+  border: 1px dashed var(--line);
+  border-radius: 8px;
+}
 
-/* ---------- Empty state ---------- */
+.card__foot {
+  display: flex; align-items: center; gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line-soft);
+}
+.ago { font-family: var(--mono); font-size: 10.5px; color: var(--dim); }
+.card__foot .btn { margin-left: auto; }
+.card__foot .btn + .btn { margin-left: 0; }
+
+/* ---------- Empty ---------- */
 .empty {
-  display: grid;
-  place-items: center;
-  gap: 12px;
-  padding: 54px 24px;
+  display: grid; place-items: center; gap: 10px;
+  padding: 52px 22px;
   text-align: center;
+  border: 1px dashed var(--line);
   border-radius: var(--radius);
-  border: 1px dashed var(--stroke-strong);
-  background: rgba(16, 22, 40, 0.45);
+  background: var(--slate-1);
 }
 .empty[hidden] { display: none; }
-.empty .ico { width: 54px; height: 54px; color: var(--cyan); opacity: 0.85; }
-.empty h2 { font-size: 19px; }
-.empty p { margin: 0; max-width: 560px; color: var(--muted); font-size: 13.5px; }
-.empty .steps {
-  margin: 6px 0 0;
-  padding: 14px 16px;
-  border-radius: 12px;
-  background: rgba(2, 6, 23, 0.55);
-  border: 1px solid var(--stroke);
+.empty h2 { font-size: 17px; }
+.empty p { margin: 0; max-width: 520px; color: var(--muted); font-size: 13px; }
+.empty ol {
+  margin: 6px 0 0; padding: 14px 16px 14px 32px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--carbon);
   text-align: left;
-  font-size: 12.5px;
-  color: var(--muted);
-  line-height: 1.7;
+  font-family: var(--mono); font-size: 11.5px; color: var(--muted);
+  line-height: 1.8;
 }
-.empty .steps code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; color: #b9f7ff; }
-.empty .actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; margin-top: 4px; }
+.empty .actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
 
 /* ---------- Toasts ---------- */
 .toasts {
-  position: fixed;
-  right: 16px;
-  bottom: max(16px, env(safe-area-inset-bottom));
-  z-index: 90;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  max-width: min(360px, calc(100vw - 32px));
+  position: fixed; right: 14px; bottom: max(14px, env(safe-area-inset-bottom));
+  z-index: 90; display: flex; flex-direction: column; gap: 8px;
+  max-width: min(340px, calc(100vw - 28px));
 }
 .toast {
-  padding: 11px 14px;
-  border-radius: 12px;
-  border: 1px solid var(--stroke-strong);
-  background: rgba(11, 15, 30, 0.95);
-  backdrop-filter: blur(10px);
-  box-shadow: var(--shadow);
-  font-size: 13px;
-  animation: slide 0.28s ease both;
+  padding: 10px 13px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--slate-2);
+  font-size: 12.5px;
+  animation: slide 0.25s ease both;
 }
-.toast.ok { border-color: rgba(34, 197, 94, 0.5); }
-.toast.err { border-color: rgba(251, 113, 133, 0.5); }
-.toast.info { border-color: rgba(0, 245, 255, 0.45); }
-.toast b { display: block; font-size: 11px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); margin-bottom: 2px; }
-@keyframes slide { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+.toast b { display: block; font-family: var(--mono); font-size: 9.5px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--dim); margin-bottom: 2px; }
+.toast.ok { border-color: rgba(184, 255, 59, 0.45); }
+.toast.ok b { color: var(--lime); }
+.toast.err { border-color: rgba(255, 71, 87, 0.45); }
+.toast.err b { color: var(--crimson); }
+.toast.info { border-color: rgba(56, 189, 248, 0.45); }
+.toast.info b { color: var(--ice); }
+@keyframes slide { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
 
-.sr-only {
-  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
-  overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+@media (max-width: 900px) {
+  .kpi-strip { grid-template-columns: repeat(2, 1fr); }
+  .kpi--wide { grid-column: span 2; }
 }
-
-@media (max-width: 720px) {
+@media (max-width: 640px) {
   .brand p { display: none; }
-  .topbar { gap: 10px; }
-  .topbar-actions { width: 100%; justify-content: flex-start; }
   .grid { grid-template-columns: 1fr; }
-  .kpis { grid-template-columns: repeat(2, 1fr); gap: 10px; }
-  .kpi { padding: 12px 14px; }
-  .kpi .v { font-size: 21px; }
-  .kpi .s { font-size: 10px; }
+  .metrics { grid-template-columns: repeat(2, 1fr); }
+  .next-refresh { margin-left: 0; }
   .btn .txt { display: none; }
-  .btn { padding: 8px 11px; }
+  .btn { padding: 7px 10px; }
 }
 @media (prefers-reduced-motion: reduce) {
   * { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
@@ -524,96 +524,137 @@ main {
 
 <header class="topbar">
   <div class="brand">
-    <div class="logo" aria-hidden="true">
-      <svg viewBox="0 0 24 24" fill="none" stroke="#00f5ff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <div class="brand__mark" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="#B8FF3B" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
         <path d="M2 12h4l2-5 3 10 2.5-7 1.5 4H22" />
       </svg>
     </div>
     <div>
-      <h1>AFK MONITOR</h1>
-      <p>Roblox AFK Command Center</p>
+      <h1>AFK Monitor</h1>
+      <p>TELEMETRY HUD // v3.2</p>
     </div>
   </div>
 
-  <div class="topbar-actions">
-    <div class="live-pill" id="livePill"><span class="dot"></span><span id="liveText">Connecting…</span></div>
-    <button class="btn" id="btnRefresh" title="Refresh now">
-      <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
+  <div class="topbar__actions">
+    <div class="status-pill" id="livePill"><span class="radar"></span><span id="liveText">MENYAMBUNG</span></div>
+    <button class="btn" id="btnRefresh" title="Refresh sekarang">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
       <span class="txt">Refresh</span>
     </button>
-    <button class="btn" id="btnPause" title="Pause auto refresh">
-      <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>
-      <span class="txt" id="pauseLabel">Pause</span>
+    <button class="btn" id="btnPause" title="Jeda auto-refresh">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>
+      <span class="txt" id="pauseLabel">Jeda</span>
     </button>
-    <button class="btn" id="btnInstall" hidden title="Install as an app">
-      <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>
-      <span class="txt">Install</span>
+    <button class="btn" id="btnSound" title="Uji bunyi amaran">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/></svg>
+      <span class="txt">Bunyi</span>
     </button>
-    <button class="btn" id="btnExport" title="Export data">
-      <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M19 21H5"/></svg>
-      <span class="txt">Export</span>
+    <button class="btn" id="btnInstall" hidden title="Pasang sebagai aplikasi">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>
+      <span class="txt">Pasang</span>
     </button>
-    <button class="btn" id="btnAdmin" title="Admin key">
-      <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
-      <span class="txt">Admin key</span>
+    <button class="btn" id="btnExport" title="Eksport data">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M19 21H5"/></svg>
+      <span class="txt">Eksport</span>
+    </button>
+    <button class="btn" id="btnAdmin" title="Kunci admin">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+      <span class="txt">Kunci admin</span>
     </button>
   </div>
 </header>
 
 <main>
-  <section class="kpis" id="kpis">
-    <div class="kpi cyan"><span class="k">Tracked players</span><span class="v" id="kpiTotal">0</span><span class="s" id="kpiTotalSub">no reports yet</span></div>
-    <div class="kpi emerald"><span class="k">Active now</span><span class="v" id="kpiActive">0</span><span class="s">reported in the last 15 min</span></div>
-    <div class="kpi amber"><span class="k">Silent</span><span class="v" id="kpiSilent">0</span><span class="s">no report for 15+ min</span></div>
-    <div class="kpi purple"><span class="k">Average ping</span><span class="v" id="kpiPing">—</span><span class="s">across all players</span></div>
-    <div class="kpi rose"><span class="k">Longest session</span><span class="v" id="kpiLongest">0h 00m</span><span class="s">current AFK streak</span></div>
+  <section class="kpi-strip">
+    <div class="kpi kpi--wide kpi--ice">
+      <span class="kpi__k">Jumlah akaun</span>
+      <span class="kpi__v" id="kpiTotal">0</span>
+      <span class="kpi__s" id="kpiTotalSub">tiada laporan lagi</span>
+    </div>
+    <div class="kpi kpi--lime">
+      <span class="kpi__k">Aktif</span>
+      <span class="kpi__v" id="kpiOnline">0</span>
+      <span class="kpi__s">lapor dalam 15 minit</span>
+    </div>
+    <div class="kpi kpi--crimson">
+      <span class="kpi__k">Offline</span>
+      <span class="kpi__v" id="kpiOffline">0</span>
+      <span class="kpi__s">terputus / senyap</span>
+    </div>
+    <div class="kpi kpi--ice">
+      <span class="kpi__k">Purata ping</span>
+      <span class="kpi__v" id="kpiPing">--</span>
+      <span class="kpi__s">millisaat</span>
+    </div>
+    <div class="kpi kpi--amber">
+      <span class="kpi__k">Purata FPS</span>
+      <span class="kpi__v" id="kpiFps">--</span>
+      <span class="kpi__s">frame per saat</span>
+    </div>
   </section>
 
   <section class="toolbar">
     <label class="search">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.2-3.2"/></svg>
-      <input id="search" type="search" placeholder="Search player, game or stat…" autocomplete="off" />
+      <input id="search" type="search" placeholder="Cari pemain, permainan atau stat..." autocomplete="off" />
     </label>
 
-    <div class="chips" id="typeChips"></div>
-
-    <select class="select" id="sort" aria-label="Sort players">
-      <option value="recent">Sort: Latest report</option>
-      <option value="longest">Sort: Longest AFK</option>
-      <option value="ping">Sort: Lowest ping</option>
-      <option value="name">Sort: Name A–Z</option>
+    <select class="input" id="category" aria-label="Tapis kategori">
+      <option value="all">Semua kategori</option>
+      <option value="Simulator / Grinding">Simulator / Grinding</option>
+      <option value="Tycoon">Tycoon</option>
+      <option value="Tower Defense">Tower Defense</option>
+      <option value="Anime / RPG">Anime / RPG</option>
+      <option value="Farming / Fishing">Farming / Fishing</option>
+      <option value="Obby / Parkour">Obby / Parkour</option>
+      <option value="Roleplay / Sosial">Roleplay / Sosial</option>
+      <option value="PvP / Aksi">PvP / Aksi</option>
+      <option value="Horror / Survival">Horror / Survival</option>
+      <option value="Racing / Kenderaan">Racing / Kenderaan</option>
+      <option value="Sukan / Sports">Sukan / Sports</option>
+      <option value="Sandbox / Building">Sandbox / Building</option>
+      <option value="Strategi / Board">Strategi / Board</option>
+      <option value="Umum / Lain-lain">Umum / Lain-lain</option>
     </select>
 
-    <label class="switch">
-      <input type="checkbox" id="onlyActive" />
-      <span class="track"></span>
-      <span>Active only</span>
-    </label>
+    <div class="pills" id="statusPills">
+      <button class="pill is-on" data-status="all">Semua</button>
+      <button class="pill is-on is-lime" data-status="online" hidden>Aktif</button>
+      <button class="pill is-on is-crimson" data-status="offline" hidden>Offline</button>
+    </div>
+
+    <select class="input" id="sort" aria-label="Susun pemain">
+      <option value="recent">Susun: Laporan terkini</option>
+      <option value="longest">Susun: Tempoh terpanjang</option>
+      <option value="ping">Susun: Ping terendah</option>
+      <option value="fps">Susun: FPS tertinggi</option>
+      <option value="name">Susun: Nama A-Z</option>
+    </select>
+
+    <div class="next-refresh">Muat semula dalam <b id="countdown">15s</b></div>
 
     <div class="admin-key" id="adminKey">
-      <input type="password" id="adminInput" placeholder="API_SECRET (needed to remove a player)" autocomplete="off" />
-      <button class="btn accent" id="adminSave">Save key</button>
-      <button class="btn ghost" id="adminClear">Clear</button>
-      <span class="admin-note">Stored in this browser only.</span>
+      <input type="password" id="adminInput" placeholder="API_SECRET (untuk padam akaun)" autocomplete="off" />
+      <button class="btn btn--lime" id="adminSave">Simpan kunci</button>
+      <button class="btn" id="adminClear">Padam</button>
+      <button class="btn" id="adminBeep">Uji bunyi</button>
+      <small>Kunci disimpan dalam pelayar ini sahaja.</small>
     </div>
   </section>
 
   <section class="grid" id="grid"></section>
 
   <section class="empty" id="empty" hidden>
-    <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">
-      <rect x="2.5" y="4" width="19" height="13" rx="2.5"/><path d="M8 21h8"/><path d="M12 17v4"/><path d="M7 12.5l2.5-3 2 2 2.5-3.5"/>
-    </svg>
-    <h2>No players on the board yet</h2>
-    <p>Start the Roblox client and it will appear here within one reporting cycle. Nothing is broken — the board is just empty.</p>
-    <div class="steps">
-      1. Paste <code>afk-monitor.lua</code> into your executor.<br />
-      2. Open the <b>Web</b> tab, keep the URL <code>https://afk-monitor.pages.dev</code>, paste your <code>API_SECRET</code>, enable <b>Send to dashboard</b>.<br />
-      3. Press <b>Start reporting</b> in the <b>Status</b> tab — the first card lands in seconds.
-    </div>
+    <h2>Tiada akaun di papan</h2>
+    <p>Skrip Roblox belum melaporkan apa-apa. Papan ini akan terisi secara automatik sebaik sahaja laporan pertama diterima.</p>
+    <ol>
+      1. Tampal <b>afk-monitor.lua</b> ke executor (Delta / Autoexecute).<br />
+      2. Tab <b>Integrasi</b>: URL <b>https://afk-monitor.pages.dev</b>, tampal <b>API_SECRET</b>, hidupkan <b>Hantar ke Web Dashboard</b>.<br />
+      3. Tab <b>Utama</b>: tekan <b>Mula Laporan</b>.
+    </ol>
     <div class="actions">
-      <button class="btn accent" id="emptyRefresh">Refresh now</button>
-      <button class="btn" id="emptyCopy">Copy setup snippet</button>
+      <button class="btn btn--lime" id="emptyRefresh">Refresh sekarang</button>
+      <button class="btn" id="emptyCopy">Salin langkah setup</button>
     </div>
   </section>
 </main>
@@ -625,34 +666,37 @@ main {
   "use strict";
 
   var REFRESH_MS = 15000;
-  var ACTIVE_WINDOW_MS = 15 * 60 * 1000;
   var KEY_STORE = "afkmonitor.apikey";
 
   var state = {
     players: [],
     q: "",
-    type: "all",
+    category: "all",
+    status: "all",
     sort: "recent",
-    onlyActive: false,
     paused: false,
     apiKey: "",
-    lastSync: 0,
+    countdown: REFRESH_MS / 1000,
+    loading: false,
     installEvent: null,
-    loading: false
+    seen: Object.create(null),
+    soundOn: true
   };
 
   var el = {
     grid: document.getElementById("grid"),
     empty: document.getElementById("empty"),
     search: document.getElementById("search"),
-    typeChips: document.getElementById("typeChips"),
+    category: document.getElementById("category"),
     sort: document.getElementById("sort"),
-    onlyActive: document.getElementById("onlyActive"),
+    statusPills: document.getElementById("statusPills"),
     livePill: document.getElementById("livePill"),
     liveText: document.getElementById("liveText"),
+    countdown: document.getElementById("countdown"),
     pauseLabel: document.getElementById("pauseLabel"),
     btnPause: document.getElementById("btnPause"),
     btnRefresh: document.getElementById("btnRefresh"),
+    btnSound: document.getElementById("btnSound"),
     btnInstall: document.getElementById("btnInstall"),
     btnExport: document.getElementById("btnExport"),
     btnAdmin: document.getElementById("btnAdmin"),
@@ -660,12 +704,13 @@ main {
     adminInput: document.getElementById("adminInput"),
     adminSave: document.getElementById("adminSave"),
     adminClear: document.getElementById("adminClear"),
+    adminBeep: document.getElementById("adminBeep"),
     kpiTotal: document.getElementById("kpiTotal"),
     kpiTotalSub: document.getElementById("kpiTotalSub"),
-    kpiActive: document.getElementById("kpiActive"),
-    kpiSilent: document.getElementById("kpiSilent"),
+    kpiOnline: document.getElementById("kpiOnline"),
+    kpiOffline: document.getElementById("kpiOffline"),
     kpiPing: document.getElementById("kpiPing"),
-    kpiLongest: document.getElementById("kpiLongest"),
+    kpiFps: document.getElementById("kpiFps"),
     toasts: document.getElementById("toasts")
   };
 
@@ -679,56 +724,37 @@ main {
     });
   }
 
+  function safeImage(url) {
+    var value = String(url == null ? "" : url).trim();
+    if (!/^https:\/\//i.test(value)) return "";
+    if (!/(thumbnails\.roblox\.com|tr\.rbxcdn\.com|rbxcdn\.com|www\.roblox\.com)/i.test(value)) return "";
+    return value;
+  }
+
   function formatDuration(totalSeconds) {
     var s = Math.max(0, Math.floor(totalSeconds || 0));
     var h = Math.floor(s / 3600);
     var m = Math.floor((s % 3600) / 60);
     var sec = s % 60;
-    return h + "h " + String(m).padStart(2, "0") + "m " + String(sec).padStart(2, "0") + "s";
+    return h + "j " + String(m).padStart(2, "0") + "m " + String(sec).padStart(2, "0") + "s";
   }
 
-  function formatClock(seconds) {
-    var s = Math.max(0, Math.floor(seconds || 0));
+  function formatClock(totalSeconds) {
+    var s = Math.max(0, Math.floor(totalSeconds || 0));
     var h = Math.floor(s / 3600);
     var m = Math.floor((s % 3600) / 60);
-    return h + "h " + String(m).padStart(2, "0") + "m";
+    return h + "j " + String(m).padStart(2, "0") + "m";
   }
 
   function timeAgo(ms) {
     var diff = Math.max(0, Date.now() - ms);
     var s = Math.floor(diff / 1000);
-    if (s < 60) return s + "s ago";
+    if (s < 60) return s + "s lalu";
     var m = Math.floor(s / 60);
-    if (m < 60) return m + "m ago";
+    if (m < 60) return m + "m lalu";
     var h = Math.floor(m / 60);
-    if (h < 24) return h + "h ago";
-    return Math.floor(h / 24) + "d ago";
-  }
-
-  var TYPE_COLORS = {
-    "rpg": "#fb7185",
-    "grinding": "#fb7185",
-    "simulator": "#a855f7",
-    "tycoon": "#f59e0b",
-    "tower defense": "#38bdf8",
-    "anime": "#f472b6",
-    "fishing": "#22c55e",
-    "farming": "#22c55e",
-    "obby": "#00f5ff",
-    "parkour": "#00f5ff",
-    "roleplay": "#818cf8",
-    "pvp": "#fb7185",
-    "action": "#38bdf8",
-    "shooter": "#38bdf8",
-    "clicker": "#a855f7"
-  };
-
-  function typeColor(type) {
-    var t = String(type || "").toLowerCase();
-    for (var key in TYPE_COLORS) {
-      if (t.indexOf(key) !== -1) return TYPE_COLORS[key];
-    }
-    return "#00f5ff";
+    if (h < 24) return h + "j lalu";
+    return Math.floor(h / 24) + "h lalu";
   }
 
   function initials(name) {
@@ -736,6 +762,75 @@ main {
     if (!parts.length) return "?";
     if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
     return (parts[0][0] + parts[1][0]).toUpperCase();
+  }
+
+  /* ---------------- OFFLINE DETECTION (critical) ---------------- */
+
+  function isOffline(p, now) {
+    now = now || Date.now();
+    if (!p) return true;
+    if (p.status === "offline") return true;
+    var interval = Number(p.intervalMin || 10);
+    var limitMinutes = Math.max(3, interval * 1.5 + 1);
+    return (now - (p.updatedAt || 0)) / 60000 > limitMinutes;
+  }
+
+  function anchorMs(p) {
+    if (p.startedAt && p.startedAt > 0) return p.startedAt * 1000;
+    var dur = Number(p.durationSec || 0);
+    if (dur > 0) return (p.updatedAt || Date.now()) - dur * 1000;
+    return p.updatedAt || Date.now();
+  }
+
+  function elapsedSeconds(p, now) {
+    now = now || Date.now();
+    if (isOffline(p, now)) {
+      var frozen = Number(p.durationSec || 0);
+      if (frozen > 0) return frozen;
+      var m = /(\d+)[hj]\s*(\d+)m\s*(\d+)s/i.exec(String(p.duration || ""));
+      return m ? (+m[1]) * 3600 + (+m[2]) * 60 + (+m[3]) : 0;
+    }
+    return Math.max(0, Math.floor((now - anchorMs(p)) / 1000));
+  }
+
+  /* ---------------- audio ---------------- */
+
+  var audioCtx = null;
+
+  function ensureAudio() {
+    if (audioCtx) {
+      if (audioCtx.state === "suspended") audioCtx.resume().catch(function () {});
+      return audioCtx;
+    }
+    var Ctor = window.AudioContext || window.webkitAudioContext;
+    if (!Ctor) return null;
+    try {
+      audioCtx = new Ctor();
+    } catch (err) {
+      audioCtx = null;
+    }
+    return audioCtx;
+  }
+
+  function beep(frequency, durationMs, gainValue) {
+    if (!state.soundOn) return;
+    var ctx = ensureAudio();
+    if (!ctx) return;
+    try {
+      var osc = ctx.createOscillator();
+      var gain = ctx.createGain();
+      osc.type = "square";
+      osc.frequency.value = frequency;
+      gain.gain.value = gainValue || 0.04;
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start();
+      gain.gain.setValueAtTime(gainValue || 0.04, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + (durationMs || 220) / 1000);
+      osc.stop(ctx.currentTime + (durationMs || 220) / 1000);
+    } catch (err) {
+      /* audio is optional */
+    }
   }
 
   function toast(kind, title, message) {
@@ -748,13 +843,28 @@ main {
       node.style.transform = "translateY(8px)";
       node.style.transition = "opacity .25s ease, transform .25s ease";
       setTimeout(function () { node.remove(); }, 260);
-    }, 3200);
+    }, 3400);
   }
 
   /* ---------------- data ---------------- */
 
-  function fetchStatus() {
-    if (state.loading) return Promise.resolve();
+  function setLive(mode) {
+    el.livePill.classList.remove("is-paused", "is-offline");
+    if (mode === "offline") {
+      el.livePill.classList.add("is-offline");
+      el.liveText.textContent = "TIADA HUBUNGAN";
+      return;
+    }
+    if (state.paused) {
+      el.livePill.classList.add("is-paused");
+      el.liveText.textContent = "JEDA";
+      return;
+    }
+    el.liveText.textContent = "HIDUP";
+  }
+
+  function fetchStatus(manual) {
+    if (state.loading) return Promise.resolve(null);
     state.loading = true;
     return fetch("/api/status", { headers: { accept: "application/json" }, cache: "no-store" })
       .then(function (res) {
@@ -763,13 +873,18 @@ main {
       })
       .then(function (data) {
         state.players = Array.isArray(data.players) ? data.players : [];
-        state.lastSync = Date.now();
+        state.countdown = REFRESH_MS / 1000;
         setLive("online");
+        detectAlerts();
         render();
+        if (manual) {
+          toast("ok", "Refresh selesai", state.players.length + " akaun di papan.");
+        }
         return data;
       })
       .catch(function (err) {
-        setLive("offline", err && err.message ? err.message : "unreachable");
+        setLive("offline");
+        toast("err", "Gagal sync", (err && err.message) ? err.message : "Pelayan tidak menjawab.");
         return null;
       })
       .then(function (data) {
@@ -778,54 +893,53 @@ main {
       });
   }
 
-  function setLive(mode, detail) {
-    el.livePill.classList.remove("paused", "offline");
-    if (mode === "offline") {
-      el.livePill.classList.add("offline");
-      el.liveText.textContent = "Offline";
-      return;
-    }
-    if (state.paused) {
-      el.livePill.classList.add("paused");
-      el.liveText.textContent = "Paused";
-      return;
-    }
-    el.liveText.textContent = state.players.length + " live";
+  /* Beep when an account drops offline, or when ping crosses 250 ms. */
+  function detectAlerts() {
+    var now = Date.now();
+    state.players.forEach(function (p) {
+      var was = state.seen[p.player];
+      var off = isOffline(p, now);
+      if (was && was.online && off) {
+        beep(880, 260, 0.05);
+        setTimeout(function () { beep(560, 320, 0.05); }, 280);
+        toast("err", "Akaun offline", p.player + " terputus (" + (p.reason || "tidak diketahui") + ")");
+      }
+      var ping = Number(p.pingMs >= 0 ? p.pingMs : p.ping);
+      if (!off && ping > 250) {
+        if (!was || !was.warned) {
+          beep(320, 180, 0.035);
+        }
+      }
+      state.seen[p.player] = { online: !off, warned: ping > 250 };
+    });
   }
 
   /* ---------------- filtering ---------------- */
 
-  function isActive(player) {
-    return (player.updatedAt || 0) > Date.now() - ACTIVE_WINDOW_MS;
-  }
-
-  function elapsedSeconds(player) {
-    if (player.startedAt && player.startedAt > 0) {
-      return Math.max(0, Math.floor(Date.now() / 1000) - player.startedAt);
-    }
-    var m = /(\d+)[hj]\s*(\d+)m\s*(\d+)s/i.exec(String(player.duration || ""));
-    if (m) return (+m[1]) * 3600 + (+m[2]) * 60 + (+m[3]);
-    return 0;
-  }
-
   function filteredPlayers() {
     var q = state.q.trim().toLowerCase();
+    var now = Date.now();
     var list = state.players.filter(function (p) {
-      if (state.type !== "all" && (p.type || "Other") !== state.type) return false;
-      if (state.onlyActive && !isActive(p)) return false;
+      var off = isOffline(p, now);
+      if (state.status === "online" && off) return false;
+      if (state.status === "offline" && !off) return false;
+      if (state.category !== "all" && (p.type || "Umum / Lain-lain") !== state.category) return false;
       if (!q) return true;
-      var haystack = [p.player, p.game, p.type, p.stats].join(" ").toLowerCase();
-      if (p.extra) {
-        for (var key in p.extra) {
-          haystack += " " + key + " " + p.extra[key];
-        }
-      }
-      return haystack.indexOf(q) !== -1;
+      var hay = [p.player, p.displayName, p.game, p.type, p.stats, p.statGains].join(" ").toLowerCase();
+      return hay.indexOf(q) !== -1;
     });
 
     list.sort(function (a, b) {
+      var offA = isOffline(a) ? 1 : 0;
+      var offB = isOffline(b) ? 1 : 0;
+      if (offA !== offB) return offA - offB;
       if (state.sort === "longest") return elapsedSeconds(b) - elapsedSeconds(a);
-      if (state.sort === "ping") return (a.pingMs >= 0 ? a.pingMs : 9999) - (b.pingMs >= 0 ? b.pingMs : 9999);
+      if (state.sort === "ping") {
+        var pa = Number(a.pingMs >= 0 ? a.pingMs : a.ping);
+        var pb = Number(b.pingMs >= 0 ? b.pingMs : b.ping);
+        return (pa < 0 ? 9999 : pa) - (pb < 0 ? 9999 : pb);
+      }
+      if (state.sort === "fps") return Number(b.fps || 0) - Number(a.fps || 0);
       if (state.sort === "name") return String(a.player || "").localeCompare(String(b.player || ""));
       return (b.updatedAt || 0) - (a.updatedAt || 0);
     });
@@ -834,162 +948,272 @@ main {
 
   /* ---------------- rendering ---------------- */
 
-  function renderTypeChips() {
-    var seen = {};
-    state.players.forEach(function (p) {
-      var t = p.type || "Other";
-      seen[t] = (seen[t] || 0) + 1;
+  function sparkline(history) {
+    var points = [];
+    if (Array.isArray(history)) {
+      history.forEach(function (h) {
+        if (h && Number(h.pingMs) >= 0) points.push(Number(h.pingMs));
+      });
+    }
+    if (points.length < 2) {
+      return '<svg viewBox="0 0 100 34" preserveAspectRatio="none"><polyline points="0,28 25,26 50,27 75,25 100,26" fill="none" stroke="#232834" stroke-width="1.4"/></svg>';
+    }
+    var max = Math.max.apply(null, points);
+    var min = Math.min.apply(null, points);
+    var span = Math.max(1, max - min);
+    var step = 100 / (points.length - 1);
+    var coords = points.map(function (v, i) {
+      var y = 30 - ((v - min) / span) * 24;
+      return (i * step).toFixed(2) + "," + y.toFixed(2);
     });
-    var types = Object.keys(seen).sort();
-    if (state.type !== "all" && seen[state.type] === undefined) state.type = "all";
-
-    var html = '<button class="chip' + (state.type === "all" ? " on" : "") + '" data-type="all">All <span class="dotc"></span>' +
-      '<span>' + state.players.length + "</span></button>";
-    types.forEach(function (t) {
-      html += '<button class="chip' + (state.type === t ? " on" : "") + '" data-type="' + esc(t) + '" style="color:' + typeColor(t) + '">' +
-        esc(t) + " <span>" + seen[t] + "</span></button>";
-    });
-    el.typeChips.innerHTML = html;
+    var color = max > 250 ? "#FF4757" : max > 140 ? "#FFB020" : "#38BDF8";
+    return '<svg viewBox="0 0 100 34" preserveAspectRatio="none">'
+      + '<polyline points="' + coords.join(" ") + '" fill="none" stroke="' + color + '" stroke-width="1.6" stroke-linejoin="round"/>'
+      + '<polyline points="0,34 ' + coords.join(" ") + ' 100,34" fill="' + color + '" opacity="0.08" stroke="none"/>'
+      + "</svg>";
   }
 
-  function buildCard(player) {
+  /* Base leaderstats and session gains are merged into one row per stat. */
+  function statsBlock(p) {
+    var stats = String(p.stats || "").trim();
+    var gains = String(p.statGains || "").trim();
+    if (!stats && !gains) {
+      return '<div class="no-stats">Tiada data leaderstats.</div>';
+    }
+
+    var base = [];
+    var baseMap = Object.create(null);
+
+    if (stats) {
+      stats.split("\n").forEach(function (line) {
+        if (!line.trim()) return;
+        var idx = line.indexOf(":");
+        var name = (idx === -1 ? line : line.slice(0, idx)).trim();
+        var value = idx === -1 ? "" : line.slice(idx + 1).trim();
+        base.push({ name: name, value: value });
+        baseMap[name] = value;
+      });
+    }
+
+    var gainMap = Object.create(null);
+    if (gains) {
+      gains.split("\n").forEach(function (line) {
+        if (!line.trim()) return;
+        var m = /^(.*?):\s*(.*?)\s*\(([-+]?[\d.,]+)\)$/.exec(line.trim());
+        if (m) {
+          gainMap[m[1].trim()] = { value: m[2].trim(), delta: m[3].trim() };
+        }
+      });
+    }
+
+    var rows = "";
+    base.forEach(function (row) {
+      var gain = gainMap[row.name];
+      rows += '<div class="stat-row"><span class="name">' + esc(row.name) + "</span>"
+        + '<span class="val">' + esc(gain && gain.value ? gain.value : row.value) + "</span>";
+      if (gain) {
+        var negative = String(gain.delta).charAt(0) === "-";
+        rows += '<span class="gain' + (negative ? " neg" : "") + '">' + esc(gain.delta) + "</span>";
+      }
+      rows += "</div>";
+    });
+
+    Object.keys(gainMap).forEach(function (name) {
+      if (baseMap[name] !== undefined) return;
+      var gain = gainMap[name];
+      var negative = String(gain.delta).charAt(0) === "-";
+      rows += '<div class="stat-row"><span class="name">' + esc(name) + "</span>"
+        + '<span class="val">' + esc(gain.value) + "</span>"
+        + '<span class="gain' + (negative ? " neg" : "") + '">' + esc(gain.delta) + "</span></div>";
+    });
+
+    return '<div class="stats">' + rows + "</div>";
+  }
+
+  function buildCard(p) {
     var card = document.createElement("article");
     card.className = "card";
-    card.dataset.name = player.player;
+    card.dataset.name = p.player;
 
-    var accent = typeColor(player.type);
-    card.style.setProperty("--accent", accent);
+    var avatar = safeImage(p.avatarUrl);
+    var icon = safeImage(p.gameIconUrl);
 
     card.innerHTML =
-      '<div class="card-top">' +
-        '<div class="avatar">' + esc(initials(player.player)) + "</div>" +
-        '<div class="who">' +
-          '<div class="name-row"><h3 class="p-name"></h3><span class="tag p-type"></span></div>' +
-          '<div class="sub p-sub"></div>' +
+      '<header class="card__head">' +
+        '<div class="avatar">' + (avatar
+          ? '<img src="' + esc(avatar) + '" alt="" loading="lazy" onerror="this.remove();" />'
+          : esc(initials(p.player))) + "</div>" +
+        '<div class="ident">' +
+          '<div class="ident__row"><h3 class="p-name"></h3><span class="badge p-cat"></span></div>' +
+          '<div class="ident__sub p-sub"></div>' +
         "</div>" +
-        '<button class="icon-btn p-del" title="Remove player" aria-label="Remove player">' +
-          '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>' +
-        "</button>" +
+        (icon ? '<img class="game-icon" src="' + esc(icon) + '" alt="" loading="lazy" onerror="this.remove();" />' : "") +
+        '<span class="state p-state"><span class="dot"></span><span class="p-state-text">AKTIF</span></span>' +
+      "</header>" +
+      '<div class="banner"><b>TERPUTUS</b><span class="p-reason">-</span></div>' +
+      '<div class="timer">' +
+        '<span class="timer__label">TEMPOH SESI</span>' +
+        '<span class="timer__value p-dur">--</span>' +
+        '<span class="timer__state p-tstate">MENGHIDUP</span>' +
       "</div>" +
-      '<div class="duration"><span class="lab">AFK FOR</span><span class="val p-dur">—</span></div>' +
       '<div class="metrics">' +
-        '<div class="metric"><span class="k">PING</span><span class="v p-ping">—</span></div>' +
-        '<div class="metric"><span class="k">ANTI-AFK</span><span class="v p-anti">—</span></div>' +
-        '<div class="metric"><span class="k">AUTO CLICK</span><span class="v p-click">—</span></div>' +
-        '<div class="metric"><span class="k">REPORT</span><span class="v p-report">—</span></div>' +
+        '<div class="metric"><span>PING</span><b class="p-ping">--</b></div>' +
+        '<div class="metric"><span>FPS</span><b class="p-fps">--</b></div>' +
+        '<div class="metric"><span>SERVER</span><b class="p-server">--</b></div>' +
+        '<div class="metric"><span>ANTI-AFK</span><b class="p-anti">--</b></div>' +
+        '<div class="metric"><span>CLICKER</span><b class="p-click">--</b></div>' +
+        '<div class="metric"><span>REJOIN</span><b class="p-rejoin">--</b></div>' +
       "</div>" +
-      '<div class="stats p-stats"></div>';
+      '<div class="spark"><div class="spark__head"><span>Graf Ping</span><span class="p-spark-max">--</span></div><div class="p-spark"></div></div>' +
+      '<div class="p-stats"></div>' +
+      '<footer class="card__foot">' +
+        '<span class="ago p-ago">--</span>' +
+        '<button class="btn" data-act="open">Buka Game</button>' +
+        '<button class="btn btn--danger" data-act="del">Padam</button>' +
+      "</footer>";
 
-    card.querySelector(".p-del").addEventListener("click", function () { removePlayer(player.player); });
+    card.querySelector('[data-act="open"]').addEventListener("click", function () {
+      var url = "https://www.roblox.com/games/" + encodeURIComponent(String(p.placeId || ""));
+      window.open(url, "_blank", "noopener");
+    });
+    card.querySelector('[data-act="del"]').addEventListener("click", function () {
+      removePlayer(p.player);
+    });
     return card;
   }
 
-  function updateCard(card, player) {
-    card.style.setProperty("--accent", typeColor(player.type));
-    card.querySelector(".p-name").textContent = player.player || "Unknown";
-    card.querySelector(".p-type").textContent = player.type || "Other";
-    card.querySelector(".p-sub").textContent =
-      (player.game || "Unknown game") + (player.placeId ? " · Place " + player.placeId : "");
+  function updateCard(card, p, now) {
+    var off = isOffline(p, now);
+    card.classList.toggle("is-offline", off);
 
-    var ping = Number(player.pingMs >= 0 ? player.pingMs : player.ping);
+    card.querySelector(".p-name").textContent = p.displayName || p.player || "Tidak Diketahui";
+    card.querySelector(".p-cat").textContent = p.type || "Umum / Lain-lain";
+    card.querySelector(".p-sub").textContent =
+      "@" + (p.player || "?") + (p.game ? " - " + p.game : "");
+
+    var stateEl = card.querySelector(".p-state");
+    stateEl.className = "state p-state" + (off ? " state--off" : "");
+    card.querySelector(".p-state-text").textContent = off ? "OFFLINE" : "AKTIF";
+
+    card.querySelector(".p-reason").textContent = p.reason || "tidak diketahui";
+
+    var ping = Number(p.pingMs >= 0 ? p.pingMs : p.ping);
     var pingEl = card.querySelector(".p-ping");
-    if (ping >= 0) {
+    if (off) {
+      pingEl.textContent = "--";
+      pingEl.className = "p-ping mute";
+    } else if (ping >= 0) {
       pingEl.textContent = ping + " ms";
-      pingEl.className = "v p-ping " + (ping < 90 ? "good" : ping < 160 ? "warn" : "bad");
+      pingEl.className = "p-ping " + (ping < 90 ? "good" : ping < 250 ? "warn" : "bad");
     } else {
-      pingEl.textContent = "—";
-      pingEl.className = "v p-ping mute";
+      pingEl.textContent = "--";
+      pingEl.className = "p-ping mute";
     }
 
-    card.querySelector(".p-anti").textContent = (player.antiAfk || 0) + "×";
+    var fpsEl = card.querySelector(".p-fps");
+    var fps = Number(p.fps || 0);
+    fpsEl.textContent = fps > 0 ? String(fps) : "--";
+    fpsEl.className = "p-fps " + (fps >= 45 ? "good" : fps >= 25 ? "warn" : fps > 0 ? "bad" : "mute");
+
+    card.querySelector(".p-server").textContent = (p.serverPlayers || 0) + " org";
+    card.querySelector(".p-anti").textContent = (p.antiAfk || 0) + "x";
 
     var clickEl = card.querySelector(".p-click");
-    clickEl.textContent = player.autoClick ? "ON" : "OFF";
-    clickEl.className = "v p-click " + (player.autoClick ? "good" : "mute");
+    clickEl.textContent = p.autoClick ? "ON" : "OFF";
+    clickEl.className = "p-click " + (p.autoClick ? "good" : "mute");
 
-    card.querySelector(".p-report").textContent = player.updatedAt ? timeAgo(player.updatedAt) : "—";
+    var rejoinEl = card.querySelector(".p-rejoin");
+    rejoinEl.textContent = p.autoRejoin ? "ON" : "OFF";
+    rejoinEl.className = "p-rejoin " + (p.autoRejoin ? "good" : "mute");
 
-    var statsEl = card.querySelector(".p-stats");
-    var chips = [];
-    if (player.stats) chips.push("<span class='stat'>Stats<b>" + esc(player.stats) + "</b></span>");
-    if (player.extra) {
-      var keys = Object.keys(player.extra).slice(0, 6);
-      keys.forEach(function (key) {
-        chips.push("<span class='stat'>" + esc(key) + "<b>" + esc(player.extra[key]) + "</b></span>");
-      });
-    }
-    statsEl.innerHTML = chips.join("");
+    var history = Array.isArray(p.history) ? p.history : [];
+    card.querySelector(".p-spark").innerHTML = sparkline(history);
+    var maxPing = 0;
+    history.forEach(function (h) { if (h && Number(h.pingMs) > maxPing) maxPing = Number(h.pingMs); });
+    card.querySelector(".p-spark-max").textContent = maxPing > 0 ? "max " + maxPing + " ms" : "tiada data";
 
-    card.classList.toggle("away", !isActive(player));
+    card.querySelector(".p-stats").innerHTML = statsBlock(p);
+    card.querySelector(".p-ago").textContent = p.updatedAt ? timeAgo(p.updatedAt) : "--";
   }
 
   function render() {
     var list = filteredPlayers();
-
-    renderTypeChips();
-
+    var now = Date.now();
     var keep = Object.create(null);
-    list.forEach(function (player, index) {
-      var name = player.player;
-      keep[name] = true;
-      var card = cards[name];
+
+    list.forEach(function (p, index) {
+      var key = p.player;
+      keep[key] = true;
+      var card = cards[key];
       if (!card) {
-        card = buildCard(player);
-        cards[name] = card;
+        card = buildCard(p);
+        cards[key] = card;
         el.grid.appendChild(card);
       }
-      updateCard(card, player);
+      updateCard(card, p, now);
       card.style.order = index;
     });
 
-    Object.keys(cards).forEach(function (name) {
-      if (!keep[name]) {
-        cards[name].remove();
-        delete cards[name];
+    Object.keys(cards).forEach(function (key) {
+      if (!keep[key]) {
+        cards[key].remove();
+        delete cards[key];
       }
     });
 
     el.empty.hidden = list.length > 0;
     el.grid.style.display = list.length ? "grid" : "none";
-
-    updateKpis();
-    tickDurations();
+    updateKpis(now);
+    tickTimers(now);
   }
 
-  function updateKpis() {
+  function updateKpis(now) {
     var players = state.players;
-    var active = 0, silent = 0, pingSum = 0, pingCount = 0, longest = 0;
+    var online = 0, offline = 0, pingSum = 0, pingCount = 0, fpsSum = 0, fpsCount = 0, longest = 0, newest = 0;
+
     players.forEach(function (p) {
-      if (isActive(p)) active++; else silent++;
+      if (isOffline(p, now)) offline++; else online++;
       var ping = Number(p.pingMs >= 0 ? p.pingMs : p.ping);
       if (ping >= 0) { pingSum += ping; pingCount++; }
-      var e = elapsedSeconds(p);
+      var fps = Number(p.fps || 0);
+      if (fps > 0) { fpsSum += fps; fpsCount++; }
+      var e = elapsedSeconds(p, now);
       if (e > longest) longest = e;
+      if ((p.updatedAt || 0) > newest) newest = p.updatedAt;
     });
 
     el.kpiTotal.textContent = players.length;
     el.kpiTotalSub.textContent = players.length
-      ? "last report " + timeAgo(Math.max.apply(null, players.map(function (p) { return p.updatedAt || 0; })))
-      : "no reports yet";
-    el.kpiActive.textContent = active;
-    el.kpiSilent.textContent = silent;
-    el.kpiPing.textContent = pingCount ? Math.round(pingSum / pingCount) + " ms" : "—";
-    el.kpiLongest.textContent = formatClock(longest);
+      ? "laporan terakhir " + timeAgo(newest)
+      : "tiada laporan lagi";
+    el.kpiOnline.textContent = online;
+    el.kpiOffline.textContent = offline;
+    el.kpiPing.textContent = pingCount ? Math.round(pingSum / pingCount) + " ms" : "--";
+    el.kpiFps.textContent = fpsCount ? Math.round(fpsSum / fpsCount) : "--";
+
+    var pills = el.statusPills.querySelectorAll(".pill");
+    for (var i = 0; i < pills.length; i++) {
+      var pill = pills[i];
+      var value = pill.getAttribute("data-status");
+      pill.hidden = (value === "online" && online === 0) || (value === "offline" && offline === 0);
+    }
   }
 
-  /* Live countdown: text-only update, never rebuilds the grid. */
-  function tickDurations() {
-    Object.keys(cards).forEach(function (name) {
-      var card = cards[name];
-      var player = state.players.filter(function (p) { return p.player === name; })[0];
-      if (!player) return;
-      var elDur = card.querySelector(".p-dur");
-      var seconds = player.startedAt > 0
-        ? Math.max(0, Math.floor(Date.now() / 1000) - player.startedAt)
-        : elapsedSeconds(player);
-      elDur.textContent = formatDuration(seconds);
-      var report = card.querySelector(".p-report");
-      if (report && player.updatedAt) report.textContent = timeAgo(player.updatedAt);
+  /* Only ONLINE cards tick. Offline cards stay frozen on their final duration. */
+  function tickTimers(now) {
+    Object.keys(cards).forEach(function (key) {
+      var card = cards[key];
+      var p = null;
+      for (var i = 0; i < state.players.length; i++) {
+        if (state.players[i].player === key) { p = state.players[i]; break; }
+      }
+      if (!p) return;
+      var off = isOffline(p, now);
+      var seconds = elapsedSeconds(p, now);
+      card.querySelector(".p-dur").textContent = formatDuration(seconds);
+      card.querySelector(".p-tstate").textContent = off ? "DIBEKU (OFFLINE)" : "MENGHIDUP";
+      var ago = card.querySelector(".p-ago");
+      if (ago && p.updatedAt) ago.textContent = timeAgo(p.updatedAt);
     });
   }
 
@@ -997,9 +1221,9 @@ main {
 
   function removePlayer(name) {
     if (!state.apiKey) {
-      el.adminKey.classList.add("open");
+      el.adminKey.classList.add("is-open");
       el.adminInput.focus();
-      toast("info", "Admin key needed", "Enter API_SECRET to remove a player.");
+      toast("info", "Kunci admin diperlukan", "Masukkan API_SECRET untuk memadam akaun.");
       return;
     }
     fetch("/api/delete?player=" + encodeURIComponent(name), {
@@ -1009,35 +1233,13 @@ main {
       .then(function (res) { return res.json().then(function (body) { return { ok: res.ok, body: body }; }); })
       .then(function (res) {
         if (!res.ok) {
-          toast("err", "Remove failed", res.body && res.body.error ? res.body.error : "Unknown error");
+          toast("err", "Padam gagal", (res.body && res.body.error) ? res.body.error : "Ralat tidak diketahui");
           return;
         }
-        toast("ok", "Player removed", name + " is gone from the board.");
-        fetchStatus();
+        toast("ok", "Akaun dipadam", name + " sudah dibuang daripada papan.");
+        fetchStatus(false);
       })
-      .catch(function (err) { toast("err", "Remove failed", String(err)); });
-  }
-
-  function exportJSON() {
-    var blob = new Blob([JSON.stringify(state.players, null, 2)], { type: "application/json" });
-    download(blob, "afk-monitor-players.json");
-    toast("ok", "Exported", "JSON snapshot downloaded.");
-  }
-
-  function exportCSV() {
-    var cols = ["player", "game", "type", "duration", "startedAt", "pingMs", "antiAfk", "autoClick", "stats", "placeId", "gameId", "updatedAt"];
-    var rows = [cols.join(",")];
-    state.players.forEach(function (p) {
-      rows.push(cols.map(function (c) {
-        var v = p[c];
-        if (v == null) return "";
-        v = String(v);
-        return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v;
-      }).join(","));
-    });
-    var blob = new Blob([rows.join("\n")], { type: "text/csv" });
-    download(blob, "afk-monitor-players.csv");
-    toast("ok", "Exported", "CSV snapshot downloaded.");
+      .catch(function (err) { toast("err", "Padam gagal", String(err)); });
   }
 
   function download(blob, filename) {
@@ -1051,6 +1253,30 @@ main {
     setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
   }
 
+  function exportJSON() {
+    var blob = new Blob([JSON.stringify(state.players, null, 2)], { type: "application/json" });
+    download(blob, "afk-monitor-akaun.json");
+    toast("ok", "Eksport selesai", "Fail JSON dimuat turun.");
+  }
+
+  function exportCSV() {
+    var cols = ["player", "displayName", "game", "type", "status", "reason", "duration", "durationSec",
+      "pingMs", "fps", "serverPlayers", "antiAfk", "autoClick", "autoRejoin", "intervalMin",
+      "stats", "statGains", "placeId", "gameId", "updatedAt"];
+    var rows = [cols.join(",")];
+    state.players.forEach(function (p) {
+      rows.push(cols.map(function (c) {
+        var v = p[c];
+        if (v == null) return "";
+        v = String(v);
+        return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v;
+      }).join(","));
+    });
+    var blob = new Blob([rows.join("\n")], { type: "text/csv" });
+    download(blob, "afk-monitor-akaun.csv");
+    toast("ok", "Eksport selesai", "Fail CSV dimuat turun.");
+  }
+
   /* ---------------- wiring ---------------- */
 
   el.search.addEventListener("input", function () {
@@ -1058,10 +1284,8 @@ main {
     render();
   });
 
-  el.typeChips.addEventListener("click", function (event) {
-    var btn = event.target.closest("[data-type]");
-    if (!btn) return;
-    state.type = btn.getAttribute("data-type");
+  el.category.addEventListener("change", function () {
+    state.category = el.category.value;
     render();
   });
 
@@ -1070,27 +1294,43 @@ main {
     render();
   });
 
-  el.onlyActive.addEventListener("change", function () {
-    state.onlyActive = el.onlyActive.checked;
+  el.statusPills.addEventListener("click", function (event) {
+    var btn = event.target.closest("[data-status]");
+    if (!btn) return;
+    state.status = btn.getAttribute("data-status");
+    var pills = el.statusPills.querySelectorAll(".pill");
+    for (var i = 0; i < pills.length; i++) {
+      pills[i].classList.toggle("is-on", pills[i].getAttribute("data-status") === state.status);
+    }
     render();
   });
 
-  el.btnRefresh.addEventListener("click", function () {
-    fetchStatus().then(function () { toast("ok", "Refreshed", state.players.length + " player(s) on the board."); });
-  });
+  el.btnRefresh.addEventListener("click", function () { fetchStatus(true); });
 
   el.btnPause.addEventListener("click", function () {
     state.paused = !state.paused;
-    el.pauseLabel.textContent = state.paused ? "Resume" : "Pause";
-    el.btnPause.classList.toggle("accent", state.paused);
+    el.pauseLabel.textContent = state.paused ? "Sambung" : "Jeda";
     setLive(state.paused ? "paused" : "online");
-    toast("info", state.paused ? "Auto refresh paused" : "Auto refresh resumed",
-      state.paused ? "Press Resume to keep the board live." : "The board refreshes every 15 seconds.");
+    toast("info", state.paused ? "Auto-refresh dijeda" : "Auto-refresh bersambung",
+      state.paused ? "Tekan Sambung untuk sambung semula." : "Papan dikemas kini setiap 15 saat.");
+  });
+
+  el.btnSound.addEventListener("click", function () {
+    state.soundOn = !state.soundOn;
+    el.btnSound.classList.toggle("btn--lime", state.soundOn);
+    toast("info", "Bunyi amaran", state.soundOn ? "Aktif" : "Mati");
+    if (state.soundOn) beep(660, 140, 0.04);
+  });
+
+  el.adminBeep.addEventListener("click", function () {
+    ensureAudio();
+    beep(660, 140, 0.05);
+    setTimeout(function () { beep(880, 200, 0.05); }, 170);
   });
 
   el.btnExport.addEventListener("click", function () {
     if (!state.players.length) {
-      toast("info", "Nothing to export", "No player data yet.");
+      toast("info", "Tiada data", "Belum ada akaun untuk dieksport.");
       return;
     }
     exportJSON();
@@ -1098,39 +1338,37 @@ main {
   });
 
   el.btnAdmin.addEventListener("click", function () {
-    el.adminKey.classList.toggle("open");
-    if (el.adminKey.classList.contains("open")) el.adminInput.focus();
+    el.adminKey.classList.toggle("is-open");
+    if (el.adminKey.classList.contains("is-open")) el.adminInput.focus();
   });
 
   el.adminSave.addEventListener("click", function () {
     state.apiKey = (el.adminInput.value || "").trim();
     try { localStorage.setItem(KEY_STORE, state.apiKey); } catch (err) {}
-    toast("ok", "Admin key saved", state.apiKey ? "Remove buttons are unlocked." : "Key cleared.");
-    render();
+    toast("ok", "Kunci admin disimpan", state.apiKey ? "Butang padam dibuka." : "Kunci dikosongkan.");
   });
 
   el.adminClear.addEventListener("click", function () {
     state.apiKey = "";
     el.adminInput.value = "";
     try { localStorage.removeItem(KEY_STORE); } catch (err) {}
-    toast("info", "Admin key cleared", "Remove buttons are locked again.");
+    toast("info", "Kunci admin dikosongkan", "Butang padam dikunci semula.");
   });
 
-  document.getElementById("emptyRefresh").addEventListener("click", function () { fetchStatus(); });
+  document.getElementById("emptyRefresh").addEventListener("click", function () { fetchStatus(true); });
 
   document.getElementById("emptyCopy").addEventListener("click", function () {
-    var snippet =
-      "Tab 'Web' -> URL: https://afk-monitor.pages.dev\n" +
-      "Tab 'Web' -> API Secret: " + (state.apiKey || "<your API_SECRET>") + "\n" +
-      "Enable 'Send to Web Dashboard'\n" +
-      "Tab 'Status' -> Start reporting";
+    var snippet = "Tab Integrasi -> URL: https://afk-monitor.pages.dev\n"
+      + "Tab Integrasi -> API_SECRET: " + (state.apiKey || "<API_SECRET anda>") + "\n"
+      + "Hidupkan 'Hantar ke Web Dashboard'\n"
+      + "Tab Utama -> Mula Laporan";
     if (navigator.clipboard && navigator.clipboard.writeText) {
       navigator.clipboard.writeText(snippet).then(
-        function () { toast("ok", "Copied", "Setup snippet is on your clipboard."); },
-        function () { toast("err", "Copy failed", "Select the text manually."); }
+        function () { toast("ok", "Disalin", "Langkah setup ada di clipboard."); },
+        function () { toast("err", "Salin gagal", "Salin secara manual."); }
       );
     } else {
-      toast("info", "Clipboard unavailable", snippet.replace(/\n/g, " | "));
+      toast("info", "Clipboard tidak tersedia", snippet.replace(/\n/g, " | "));
     }
   });
 
@@ -1162,8 +1400,8 @@ main {
     });
   });
 
-  window.addEventListener("online", function () { fetchStatus(); });
-  window.addEventListener("offline", function () { setLive("offline", "no connection"); });
+  window.addEventListener("online", function () { fetchStatus(false); });
+  window.addEventListener("offline", function () { setLive("offline"); });
 
   /* ---------------- boot ---------------- */
 
@@ -1172,18 +1410,18 @@ main {
     el.adminInput.value = state.apiKey;
   } catch (err) {}
 
-  fetchStatus();
-  setInterval(function () {
-    if (!state.paused && !document.hidden) fetchStatus();
-  }, REFRESH_MS);
-  setInterval(tickDurations, 1000);
+  fetchStatus(false);
 
-  var params = new URLSearchParams(location.search);
-  if (params.get("action") === "refresh") fetchStatus();
-  if (params.get("action") === "export" && state.players.length) {
-    exportJSON();
-    exportCSV();
-  }
+  setInterval(function () {
+    state.countdown -= 1;
+    if (state.countdown <= 0) {
+      state.countdown = REFRESH_MS / 1000;
+      if (!state.paused && !document.hidden) fetchStatus(false);
+    }
+    el.countdown.textContent = state.paused ? "jeda" : state.countdown + "s";
+  }, 1000);
+
+  setInterval(function () { tickTimers(Date.now()); }, 1000);
 
   if ("serviceWorker" in navigator) {
     window.addEventListener("load", function () {

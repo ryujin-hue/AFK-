@@ -1,19 +1,21 @@
 /**
  * POST /api/update
  * Header: x-api-key: <API_SECRET>
+ *
  * Body: {
- *   player, userId, game, gameType, type, duration, startedAt,
- *   ping, pingMs, antiAfk, autoClick, stats, extra, placeId, gameId
+ *   player, userId, avatarUrl, gameIconUrl, status, reason, intervalMin,
+ *   game, type, duration, durationSec, ping, pingMs, fps, serverPlayers,
+ *   antiAfk, autoClick, autoRejoin, stats, statGains, placeId, gameId
  * }
  *
- * startedAt  : unix timestamp (seconds) when the AFK session started -> the
- *              dashboard derives the live duration from it, no client clock needed.
- * gameType   : machine key for the detected genre ("rpg", "simulator", ...).
- * extra      : game-specific stats (level, coins, ...) shown as chips.
+ * status   : "online" | "offline". When "offline" the record is frozen and
+ *            endedAt is stamped so the dashboard can stop every live timer.
+ * reason   : why the client went offline (kick, disconnect, manual stop...).
+ * durationSec: session length in seconds at the time of the report.
  *
- * Records live in KV under "player:<name>" with a 24h TTL, and every player is
- * also registered in "index:players" so the dashboard shows new players at once
- * instead of waiting for the (edge-cached) KV key list.
+ * Records live in KV under "player:<name>" with a 24h TTL. Every player is
+ * also registered in "index:players" so a new card shows up immediately
+ * instead of waiting for the edge-cached KV key list.
  */
 
 const KV_PREFIX = "player:";
@@ -41,26 +43,14 @@ const cleanText = (value, fallback, maxLength) => {
   return text.slice(0, maxLength || 200);
 };
 
-/* Game-specific stats are an arbitrary key/value map: keep it small and flat. */
-function sanitizeExtra(extra) {
-  if (!extra || typeof extra !== "object" || Array.isArray(extra)) return {};
-  const out = {};
-  let count = 0;
-  for (const key of Object.keys(extra)) {
-    if (count >= 8) break;
-    const name = cleanText(key, "", 32);
-    if (!name) continue;
-    const value = extra[key];
-    const raw =
-      typeof value === "number" || typeof value === "boolean"
-        ? String(value)
-        : cleanText(value, "", 40);
-    if (!raw) continue;
-    out[name] = raw;
-    count += 1;
-  }
-  return out;
-}
+/* Only trust image URLs from Roblox CDNs. */
+const safeImageUrl = (value) => {
+  const url = String(value == null ? "" : value).trim();
+  if (!url) return "";
+  if (!/^https:\/\//i.test(url)) return "";
+  if (!/(thumbnails\.roblox\.com|tr\.rbxcdn\.com|www\.roblox\.com|rbxcdn\.com)/i.test(url)) return "";
+  return url.slice(0, 500);
+};
 
 async function readIndex(env) {
   try {
@@ -84,7 +74,6 @@ export async function onRequestPost(context) {
   if (!env.AFK_KV) {
     return json({ ok: false, error: "KV binding AFK_KV is missing." }, 500);
   }
-
   if (!env.API_SECRET) {
     return json({ ok: false, error: "API_SECRET is not set." }, 500);
   }
@@ -100,7 +89,6 @@ export async function onRequestPost(context) {
   } catch (err) {
     return json({ ok: false, error: "Body is not valid JSON." }, 400);
   }
-
   if (!payload || typeof payload !== "object") {
     return json({ ok: false, error: "Empty payload." }, 400);
   }
@@ -112,21 +100,28 @@ export async function onRequestPost(context) {
 
   const key = KV_PREFIX + player;
   const now = Date.now();
+
+  const status = payload.status === "offline" ? "offline" : "online";
+  const reason = cleanText(payload.reason, "", 160);
+  const durationSec = Math.max(0, Math.floor(toNumber(payload.durationSec, 0)));
   const startedAt = toNumber(payload.startedAt, 0);
 
-  let history = [];
+  let previous = null;
   try {
-    const existing = await env.AFK_KV.get(key, "json");
-    if (existing && Array.isArray(existing.history)) {
-      history = existing.history;
-    }
+    previous = await env.AFK_KV.get(key, "json");
   } catch (err) {
-    history = [];
+    previous = null;
+  }
+
+  let history = [];
+  if (previous && Array.isArray(previous.history)) {
+    history = previous.history;
   }
 
   const pingMs = toNumber(payload.pingMs, toNumber(payload.ping, -1));
+  const fps = toNumber(payload.fps, 0);
 
-  history.push({ pingMs, updatedAt: now });
+  history.push({ pingMs, fps, updatedAt: now });
   if (history.length > HISTORY_MAX) {
     history = history.slice(history.length - HISTORY_MAX);
   }
@@ -134,20 +129,30 @@ export async function onRequestPost(context) {
   const record = {
     player,
     userId: toNumber(payload.userId, 0),
-    game: cleanText(payload.game, "Unknown game", 80),
-    gameType: cleanText(payload.gameType, "other", 32),
-    type: cleanText(payload.type, "Other", 48),
-    duration: cleanText(payload.duration, "0h 00m 00s", 32),
+    displayName: cleanText(payload.displayName, player, 64),
+    avatarUrl: safeImageUrl(payload.avatarUrl),
+    gameIconUrl: safeImageUrl(payload.gameIconUrl),
+    status,
+    reason,
+    intervalMin: Math.max(1, Math.floor(toNumber(payload.intervalMin, 10))),
+    game: cleanText(payload.game, "Unknown game", 96),
+    type: cleanText(payload.type, "Umum / Lain-lain", 48),
+    duration: cleanText(payload.duration, "0j 0m 0s", 32),
+    durationSec,
     startedAt: startedAt > 0 ? Math.floor(startedAt) : 0,
     ping: pingMs,
     pingMs,
+    fps,
+    serverPlayers: toNumber(payload.serverPlayers, 0),
     antiAfk: toNumber(payload.antiAfk, 0),
     autoClick: Boolean(payload.autoClick),
-    stats: cleanText(payload.stats, "", 160),
-    extra: sanitizeExtra(payload.extra),
+    autoRejoin: Boolean(payload.autoRejoin),
+    stats: cleanText(payload.stats, "", 400),
+    statGains: cleanText(payload.statGains, "", 400),
     placeId: toNumber(payload.placeId, 0),
     gameId: toNumber(payload.gameId, 0),
     updatedAt: now,
+    endedAt: status === "offline" ? now : 0,
     history,
   };
 
@@ -159,7 +164,6 @@ export async function onRequestPost(context) {
     return json({ ok: false, error: "Failed to write to KV: " + String(err) }, 500);
   }
 
-  /* Keep the player index fresh (drops stale entries so it cannot grow forever). */
   try {
     const index = await readIndex(env);
     const fresh = index.filter(
@@ -171,7 +175,14 @@ export async function onRequestPost(context) {
     /* The index is only an accelerator: the KV key list still works without it. */
   }
 
-  return json({ ok: true, player, updatedAt: now, historySize: history.length });
+  return json({
+    ok: true,
+    player,
+    status,
+    updatedAt: now,
+    endedAt: record.endedAt,
+    historySize: history.length,
+  });
 }
 
 export async function onRequest(context) {

@@ -1,10 +1,10 @@
 /**
  * GET /api/status
- * Returns every tracked player from AFK_KV, newest report first.
+ * Cache-Control: no-store
  *
- * Player names come from the "index:players" index merged with the KV key list,
- * so a player that just reported shows up immediately instead of waiting for the
- * edge-cached KV list to expire.
+ * Returns every tracked player. Online accounts come first, then the most
+ * recent report. Names come from the "index:players" index merged with the KV
+ * key list, so a player that just reported appears immediately.
  */
 
 const KV_PREFIX = "player:";
@@ -75,11 +75,30 @@ export async function onRequestGet(context) {
     return json({ ok: false, error: "Failed to read KV: " + String(err), players: [] }, 500);
   }
 
-  players.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+  /* Same rule as the dashboard: an account is offline when the client said so,
+   * or when it has been silent for longer than its reporting interval allows. */
+  const isOffline = (p, now) => {
+    if (!p) return true;
+    if (p.status === "offline") return true;
+    const interval = Number(p.intervalMin || 10);
+    const limitMinutes = Math.max(3, interval * 1.5 + 1);
+    return (now - (p.updatedAt || 0)) / 60000 > limitMinutes;
+  };
+
+  const now = Date.now();
+
+  players.sort((a, b) => {
+    const aOnline = isOffline(a, now) ? 1 : 0;
+    const bOnline = isOffline(b, now) ? 1 : 0;
+    if (aOnline !== bOnline) return aOnline - bOnline;
+    return (b.updatedAt || 0) - (a.updatedAt || 0);
+  });
 
   return json({
     ok: true,
     count: players.length,
+    online: players.filter((p) => !isOffline(p, now)).length,
+    offline: players.filter((p) => isOffline(p, now)).length,
     serverTime: Date.now(),
     players,
   });
