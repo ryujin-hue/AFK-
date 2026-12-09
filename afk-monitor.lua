@@ -1,1002 +1,884 @@
 --[[
-	AFK Monitor (Delta / Android / Mobile)
-	- Discord Webhook + Anti-AFK + Live Timer
-	- NextUI dimuat dengan pcall + log konsol penuh
-	- Fallback UI ringkas jika NextUI gagal
+    AFK Monitor v3 - Delta Executor (Android / Autoexecute)
+    --------------------------------------------------------
+    Ciri:
+      * Laporan Discord (embed) + laporan manual + kiraan laporan
+      * Anti-AFK (Idled) + kiraan + amaran kick
+      * Auto Clicker dengan jitter + kiraan klik
+      * Mod jimat bateri (3D off)
+      * Status langsung di dalam UI
+      * Simpan/muat tetapan sendiri (tak bergantung pada NextUI)
+      * UI sandaran penuh jika NextUI gagal dimuat
+      * Salin ringkasan sesi / pautan server
 ]]
 
-local PREFIX = "[AFK-Monitor]"
-
+-- 0. Utiliti asas
 local function log(msg)
-	print(PREFIX .. " " .. tostring(msg))
+    warn("[AFK-Monitor] " .. tostring(msg))
 end
 
-local function logwarn(msg)
-	warn(PREFIX .. " " .. tostring(msg))
+local function selamat(fn, ...)
+    local ok, err = pcall(fn, ...)
+    if not ok then
+        log("Ralat: " .. tostring(err))
+    end
+    return ok, err
 end
 
-log("Skrip dimulakan.")
-
--- ============================================================
--- 1. PERSEDIAAN AWAL (selamat untuk Autoexecute)
--- ============================================================
-if not game:IsLoaded() then
-	log("Menunggu permainan selesai dimuat...")
-	local tunggu = 0
-	while not game:IsLoaded() and tunggu < 60 do
-		task.wait(0.25)
-		tunggu = tunggu + 0.25
-	end
-end
-log("Permainan sedia (IsLoaded = " .. tostring(game:IsLoaded()) .. ").")
-
-local Players = game:GetService("Players")
 local HttpService = game:GetService("HttpService")
+local Players = game:GetService("Players")
+local MarketplaceService = game:GetService("MarketplaceService")
 local VirtualUser = game:GetService("VirtualUser")
-local UserInputService = game:GetService("UserInputService")
+local VirtualInputManager = game:GetService("VirtualInputManager")
+local GuiService = game:GetService("GuiService")
+local RunService = game:GetService("RunService")
+local Stats = game:GetService("Stats")
+local CoreGui = game:GetService("CoreGui")
+local TweenService = game:GetService("TweenService")
 
-local player = Players.LocalPlayer
-while not player do
-	task.wait(0.1)
-	player = Players.LocalPlayer
-end
-log("LocalPlayer: " .. tostring(player.Name))
+local player = Players.LocalPlayer or Players.PlayerAdded:Wait()
 
-local httpRequest = (syn and syn.request) or (http and http.request) or http_request or request
-log("HTTP request tersedia: " .. tostring(httpRequest ~= nil))
+local httpRequest = (syn and syn.request) or (fluxus and fluxus.request) or http_request or request
 
-local NEXTUI_URL = "https://diser.me/nextui/source.lua"
-local CONFIG_NAME = "default"
-local FALLBACK_CONFIG = "AFKMonitor/fallback.json"
+local CONFIG_DIR = "AFKMonitor"
+local CONFIG_FILE = CONFIG_DIR .. "/afk-monitor.json"
 
--- ============================================================
--- 2. KEADAAN (STATE) & UTILITI TERAS
--- ============================================================
-local state = {
-	running = false,
-	startTime = 0,
-	session = 0,
-	antiAfkCount = 0,
-	interval = 10,
-	webhook = "",
-	antiAfk = true,
-	autoStart = false,
-	destroyed = false,
+-- 1. Keadaan & tetapan
+local State = {
+    running = false,
+    session = 0,
+    startedAt = 0,
+    antiAfkCount = 0,
+    clickCount = 0,
+    reportCount = 0,
+    clickEnabled = false,
+    clickSession = 0,
+    batterySaver = false,
+    lastKick = "",
+    mode = "none" -- "nextui" | "fallback"
 }
 
--- UI hook: diisi oleh NextUI atau fallback
-local ui = {
-	notify = nil, -- function(kind, title, content)
-	render = nil, -- function()
+local Settings = {
+    WebhookURL = "",
+    IntervalMinit = 10,
+    AntiAFK = true,
+    AutoStart = false,
+    AutoClick = false,
+    AutoClickDelay = 0.5,
+    ClickJitter = true,
+    BatterySaver = false
 }
 
-local function notify(kind, title, content)
-	if ui.notify then
-		pcall(ui.notify, kind, title, content)
-	end
+local UI
+UI = {
+    gui = nil,
+    notify = function() end,
+    refresh = function() end,
+    setRunning = function() end,
+    setClicking = function() end,
+    setAntiAfk = function() end,
+    isAlive = function()
+        return UI.gui ~= nil and UI.gui.Parent ~= nil
+    end
+}
+
+-- 2. Pembantu
+local function formatMasa(saat)
+    saat = math.max(0, math.floor(saat))
+    local j = math.floor(saat / 3600)
+    local m = math.floor((saat % 3600) / 60)
+    local s = saat % 60
+    return string.format("%dj %dm %ds", j, m, s)
 end
 
-local function render()
-	if ui.render then
-		pcall(ui.render)
-	end
+local function ambilPing()
+    local ok, val = pcall(function()
+        return math.floor(Stats.Network.ServerStatsItem["Data Ping"]:GetValue())
+    end)
+    if ok and type(val) == "number" then
+        return val
+    end
+    return -1
 end
 
-local function formatTime(saat)
-	local j = math.floor(saat / 3600)
-	local m = math.floor((saat % 3600) / 60)
-	local s = saat % 60
-	return string.format("%dj %dm %ds", j, m, s)
+local function teksPing()
+    local p = ambilPing()
+    return p >= 0 and (tostring(p) .. " ms") or "-"
 end
 
-local function elapsed()
-	if not state.running then
-		return 0
-	end
-	return math.max(0, os.time() - state.startTime)
+local function ambilLeaderstats()
+    local ls = player:FindFirstChild("leaderstats")
+    if not ls then return "Tiada" end
+    local senarai = {}
+    for _, item in ipairs(ls:GetChildren()) do
+        if item:IsA("ValueBase") then
+            table.insert(senarai, item.Name .. ": " .. tostring(item.Value))
+            if #senarai >= 4 then break end
+        end
+    end
+    if #senarai == 0 then return "Tiada" end
+    return table.concat(senarai, " | ")
 end
 
-local function isValidWebhook(url)
-	if type(url) ~= "string" or url == "" then
-		return false
-	end
-	return string.find(url, "discord.com/api/webhooks", 1, true) ~= nil
-		or string.find(url, "discordapp.com/api/webhooks", 1, true) ~= nil
+local function kesanInfoGame()
+    local namaGame = "Tidak Diketahui"
+    local pencipta = "-"
+
+    local okInfo, info = pcall(function()
+        return MarketplaceService:GetProductInfo(game.PlaceId)
+    end)
+    if okInfo and info then
+        namaGame = info.Name or namaGame
+        if info.Creator and info.Creator.Name then
+            pencipta = info.Creator.Name
+        end
+    end
+
+    local petaKhusus = {
+        [994732206] = "RPG / Grinding (Blox Fruits)",
+        [3317771874] = "Pet / Simulator (Pet Simulator 99)",
+        [5750914919] = "Fishing / Grinding (Fisch)",
+        [4777817887] = "Action / Simulator (Blade Ball)"
+    }
+
+    local jenisGame = petaKhusus[game.GameId]
+    if not jenisGame then
+        local t = string.lower(namaGame)
+        if string.find(t, "simulator", 1, true) or string.find(t, "clicker", 1, true) or string.find(t, "rng", 1, true) then
+            jenisGame = "Simulator / Grinding"
+        elseif string.find(t, "tycoon", 1, true) then
+            jenisGame = "Tycoon"
+        elseif string.find(t, "tower defense", 1, true) or string.find(t, "defenders", 1, true) then
+            jenisGame = "Tower Defense"
+        elseif string.find(t, "anime", 1, true) or string.find(t, "fruit", 1, true) or string.find(t, "rpg", 1, true) then
+            jenisGame = "Anime / RPG"
+        elseif string.find(t, "fish", 1, true) or string.find(t, "farm", 1, true) or string.find(t, "garden", 1, true) then
+            jenisGame = "Farming / Fishing"
+        elseif string.find(t, "obby", 1, true) or string.find(t, "parkour", 1, true) then
+            jenisGame = "Obby / Parkour"
+        elseif string.find(t, "roleplay", 1, true) or string.find(t, "brookhaven", 1, true) then
+            jenisGame = "Roleplay / Sosial"
+        elseif string.find(t, "battleground", 1, true) or string.find(t, "pvp", 1, true) then
+            jenisGame = "PvP / Aksi"
+        else
+            jenisGame = "Umum / Lain-lain"
+        end
+    end
+
+    return { Nama = namaGame, Jenis = jenisGame, Pencipta = pencipta }
 end
 
-local function sendToDiscord(tajuk, keterangan, warna, senyap)
-	if not isValidWebhook(state.webhook) then
-		if not senyap then
-			notify("Warning", "Webhook Tidak Sah", "Sila masukkan URL Discord Webhook terlebih dahulu.")
-		end
-		return false
-	end
-	if not httpRequest then
-		if not senyap then
-			notify("Error", "Tidak Disokong", "Executor ini tidak menyokong HTTP request.")
-		end
-		return false
-	end
+local infoGame = kesanInfoGame()
 
-	local statusAntiAfk = state.antiAfk and ("Aktif (" .. state.antiAfkCount .. " kali)") or "Tidak Aktif"
-	local data = {
-		embeds = {{
-			title = tajuk,
-			description = keterangan,
-			color = warna,
-			fields = {
-				{ name = "Pemain", value = tostring(player.Name), inline = true },
-				{ name = "Place ID", value = tostring(game.PlaceId), inline = true },
-				{ name = "Tempoh AFK", value = formatTime(elapsed()), inline = true },
-				{ name = "Anti-AFK", value = statusAntiAfk, inline = true },
-			},
-			timestamp = os.date("!%Y-%m-%dT%H:%M:%SZ"),
-		}},
-	}
-
-	local ok, hasil = pcall(httpRequest, {
-		Url = state.webhook,
-		Method = "POST",
-		Headers = { ["Content-Type"] = "application/json" },
-		Body = HttpService:JSONEncode(data),
-	})
-	if not ok then
-		logwarn("HTTP request gagal: " .. tostring(hasil))
-		if not senyap then
-			notify("Error", "Ralat HTTP", tostring(hasil))
-		end
-		return false
-	end
-	return true
+-- 3. Simpan / muat tetapan (fail sendiri, tak bergantung pada NextUI)
+local function simpanTetapan()
+    if not writefile then return false end
+    local ok = pcall(function()
+        if makefolder and isfolder and not isfolder(CONFIG_DIR) then
+            makefolder(CONFIG_DIR)
+        end
+        writefile(CONFIG_FILE, HttpService:JSONEncode(Settings))
+    end)
+    return ok
 end
 
--- ============================================================
--- 3. SESI LAPORAN + ANTI-AFK (berkongsi semua UI)
--- ============================================================
-local function startSession()
-	if state.running or state.destroyed then
-		return
-	end
-	state.running = true
-	state.startTime = os.time()
-	state.session = state.session + 1
-	local sesi = state.session
-
-	sendToDiscord("🟢 AFK Bermula", "Pemantauan AFK & Anti-AFK kini aktif.", 3066993, true)
-	notify("Info", "AFK Bermula", "Laporan dihantar setiap " .. state.interval .. " minit.")
-	render()
-
-	task.spawn(function()
-		local laporanSeterusnya = os.clock() + (state.interval * 60)
-		while state.running and state.session == sesi and not state.destroyed do
-			render()
-			if os.clock() >= laporanSeterusnya then
-				sendToDiscord("⏱️ Laporan Status AFK", "Akaun masih aktif dalam permainan.", 3447003, true)
-				laporanSeterusnya = os.clock() + (state.interval * 60)
-			end
-			task.wait(1)
-		end
-	end)
+local function muatTetapan()
+    if not (readfile and isfile) then return false end
+    if not isfile(CONFIG_FILE) then return false end
+    local ok, data = pcall(function()
+        return HttpService:JSONDecode(readfile(CONFIG_FILE))
+    end)
+    if not ok or type(data) ~= "table" then return false end
+    for k, v in pairs(data) do
+        if Settings[k] ~= nil and type(v) == type(Settings[k]) then
+            Settings[k] = v
+        end
+    end
+    return true
 end
 
-local function stopSession(hantarLaporan)
-	if not state.running then
-		render()
-		return
-	end
-	state.running = false
-	state.session = state.session + 1
-	if hantarLaporan and state.startTime > 0 then
-		sendToDiscord("🔴 AFK Dihentikan", "Pemantauan AFK telah dihentikan.", 15158332, true)
-	end
-	render()
+-- 4. Discord
+local function webhookSah(url)
+    if type(url) ~= "string" or url == "" then return false end
+    if not string.find(url, "discord.com/api/webhooks", 1, true) and
+        not string.find(url, "discordapp.com/api/webhooks", 1, true) then
+        return false
+    end
+    return true
 end
 
-local idleConn = nil
+local function hantarEmbed(tajuk, keterangan, warna)
+    if not webhookSah(Settings.WebhookURL) then
+        UI.notify("warning", "Webhook Tidak Sah", "Masukkan URL Discord Webhook yang betul.")
+        return false
+    end
+    if not httpRequest then
+        UI.notify("error", "Tidak Disokong", "Executor ini tidak menyokong HTTP request.")
+        return false
+    end
 
-local function ensureIdleConnection()
-	if idleConn and idleConn.Connected then
-		return
-	end
-	idleConn = player.Idled:Connect(function()
-		if not state.antiAfk then
-			return
-		end
-		local ok = pcall(function()
-			VirtualUser:CaptureController()
-			VirtualUser:ClickButton2(Vector2.new())
-		end)
-		if ok then
-			state.antiAfkCount = state.antiAfkCount + 1
-			log("Anti-AFK dielak (" .. state.antiAfkCount .. " kali).")
-		else
-			logwarn("Anti-AFK gagal dijalankan.")
-		end
-		render()
-	end)
-	log("Anti-AFK disambungkan.")
+    local tempoh = State.running and formatMasa(os.time() - State.startedAt) or "0j 0m 0s"
+    local fields = {
+        { name = "Pemain", value = player.Name, inline = true },
+        { name = "Permainan", value = infoGame.Nama, inline = true },
+        { name = "Jenis", value = infoGame.Jenis, inline = true },
+        { name = "Tempoh AFK", value = tempoh, inline = true },
+        { name = "Anti-AFK", value = ("%d kali"):format(State.antiAfkCount), inline = true },
+        { name = "Auto Click", value = State.clickEnabled and (Settings.AutoClickDelay .. "s | " .. State.clickCount .. " klik") or "Tidak Aktif", inline = true },
+        { name = "Ping", value = teksPing(), inline = true },
+        { name = "Laporan", value = "#" .. tostring(State.reportCount), inline = true }
+    }
+
+    local stats = ambilLeaderstats()
+    if stats ~= "Tiada" then
+        table.insert(fields, { name = "Leaderstats", value = stats, inline = false })
+    end
+    if State.lastKick ~= "" then
+        table.insert(fields, { name = "Amaran Terakhir", value = State.lastKick, inline = false })
+    end
+
+    local data = {
+        embeds = {{
+            title = tajuk,
+            description = keterangan,
+            color = warna,
+            fields = fields,
+            footer = { text = "PlaceId: " .. tostring(game.PlaceId) .. " | Server: " .. tostring(game.JobId) },
+            timestamp = os.date("!%Y-%m-%dT%H:%M:%SZ")
+        }}
+    }
+
+    local body = HttpService:JSONEncode(data)
+
+    for cubaan = 1, 2 do
+        local ok = pcall(function()
+            httpRequest({
+                Url = Settings.WebhookURL,
+                Method = "POST",
+                Headers = { ["Content-Type"] = "application/json" },
+                Body = body
+            })
+        end)
+        if ok then
+            State.reportCount = State.reportCount + 1
+            return true
+        end
+        task.wait(1.5)
+    end
+
+    UI.notify("error", "Gagal Hantar", "Webhook tidak menjawab. Semak URL dan internet.")
+    return false
 end
 
-local function shutdown()
-	log("UI dimusnahkan - membersihkan sambungan.")
-	state.destroyed = true
-	stopSession(false)
-	if idleConn then
-		pcall(function()
-			idleConn:Disconnect()
-		end)
-		idleConn = nil
-	end
+-- 5. Tindakan
+local function klikSkrin()
+    local cam = workspace.CurrentCamera
+    if not cam then return end
+    local saiz = cam.ViewportSize
+    local x, y = saiz.X / 2, saiz.Y / 2
+    if Settings.ClickJitter then
+        x = x + math.random(-6, 6)
+        y = y + math.random(-6, 6)
+    end
+    VirtualInputManager:SendMouseButtonEvent(x, y, 0, true, game, 1)
+    task.wait(0.02)
+    VirtualInputManager:SendMouseButtonEvent(x, y, 0, false, game, 1)
 end
 
--- ============================================================
--- 4. PEMASANGAN GUI (gethui -> CoreGui -> PlayerGui)
--- ============================================================
+local function ringkasanSesi()
+    return table.concat({
+        "Pemain: " .. player.Name,
+        "Game: " .. infoGame.Nama,
+        "Jenis: " .. infoGame.Jenis,
+        "Status: " .. (State.running and "Aktif" or "Tidak Aktif"),
+        "Tempoh: " .. (State.running and formatMasa(os.time() - State.startedAt) or "0j 0m 0s"),
+        "Anti-AFK: " .. State.antiAfkCount .. " kali",
+        "Klik: " .. State.clickCount .. " kali",
+        "Laporan: " .. State.reportCount
+    }, "\n")
+end
+
+local function mulaLaporan()
+    if State.running then return end
+    State.running = true
+    State.session = State.session + 1
+    State.startedAt = os.time()
+    State.reportCount = 0
+    local sesi = State.session
+
+    UI.setRunning(true)
+    UI.refresh()
+    hantarEmbed("AFK Bermula", "Pemantauan AFK aktif. Laporan setiap " .. Settings.IntervalMinit .. " minit.", 3066993)
+
+    task.spawn(function()
+        while State.running and State.session == sesi and UI.isAlive() do
+            task.wait(Settings.IntervalMinit * 60)
+            if State.running and State.session == sesi and UI.isAlive() then
+                hantarEmbed("Laporan Status AFK", "Akaun masih aktif dalam permainan.", 3447003)
+                UI.refresh()
+            end
+        end
+    end)
+end
+
+local function hentiLaporan(diam)
+    if not State.running then return end
+    State.running = false
+    State.session = State.session + 1
+    UI.setRunning(false)
+    UI.refresh()
+    if not diam then
+        hantarEmbed("AFK Dihentikan", "Pemantauan AFK telah dihentikan.", 15158332)
+    end
+end
+
+local function tukarLaporan(nilai)
+    if nilai then
+        mulaLaporan()
+    else
+        hentiLaporan(false)
+    end
+end
+
+local function setAntiAfk(nilai)
+    Settings.AntiAFK = nilai and true or false
+    UI.setAntiAfk(Settings.AntiAFK)
+    simpanTetapan()
+    UI.refresh()
+end
+
+local function mulaKlik()
+    if State.clickEnabled then return end
+    State.clickEnabled = true
+    State.clickSession = State.clickSession + 1
+    local sesi = State.clickSession
+    UI.setClicking(true)
+    UI.refresh()
+
+    task.spawn(function()
+        while State.clickEnabled and State.clickSession == sesi and UI.isAlive() do
+            pcall(klikSkrin)
+            State.clickCount = State.clickCount + 1
+            task.wait(math.max(0.05, tonumber(Settings.AutoClickDelay) or 0.5))
+        end
+    end)
+end
+
+local function hentiKlik()
+    if not State.clickEnabled then return end
+    State.clickEnabled = false
+    State.clickSession = State.clickSession + 1
+    UI.setClicking(false)
+    UI.refresh()
+end
+
+local function tukarKlik(nilai)
+    if nilai then
+        mulaKlik()
+    else
+        hentiKlik()
+    end
+    Settings.AutoClick = State.clickEnabled
+    simpanTetapan()
+end
+
+local function setBateri(nilai)
+    State.batterySaver = nilai and true or false
+    Settings.BatterySaver = State.batterySaver
+    selamat(function()
+        RunService:Set3dRenderingEnabled(not State.batterySaver)
+    end)
+    simpanTetapan()
+end
+
+local function barisStatus()
+    local status = State.running and ("Aktif (setiap " .. Settings.IntervalMinit .. "m)") or "Tidak Aktif"
+    local click = State.clickEnabled and ("Aktif (" .. Settings.AutoClickDelay .. "s)") or "Mati"
+    return string.format(
+        "Game: %s\nJenis: %s\nPing: %s\nLaporan: %s\nTempoh: %s\nAnti-AFK: %d kali\nAuto Click: %s (%d klik)\nWebhook: %s",
+        infoGame.Nama,
+        infoGame.Jenis,
+        teksPing(),
+        status,
+        State.running and formatMasa(os.time() - State.startedAt) or "0j 0m 0s",
+        State.antiAfkCount,
+        click,
+        State.clickCount,
+        webhookSah(Settings.WebhookURL) and "Sedia" or "Belum diisi"
+    )
+end
+
+-- 6. Pasang GUI: NextUI dahulu, UI sandaran jika gagal
 local function parentGui(gui)
-	local candidates = {}
-
-	local okHui, hui = pcall(function()
-		return gethui and gethui() or nil
-	end)
-	if okHui and hui then
-		table.insert(candidates, hui)
-	end
-	-- PlayerGui didahulukan daripada CoreGui: lebih terjamin kelihatan pada Delta
-	table.insert(candidates, player:WaitForChild("PlayerGui", 10))
-	table.insert(candidates, game:GetService("CoreGui"))
-	for _, parent in ipairs(candidates) do
-		if parent then
-			local ok = pcall(function()
-				gui.Parent = parent
-			end)
-			if ok and gui.Parent then
-				log("GUI dipasang ke: " .. tostring(parent.Name))
-				return true
-			end
-		end
-	end
-	logwarn("Semua cubaan memasang GUI gagal.")
-	return false
+    local parent
+    if gethui then
+        local ok, h = pcall(gethui)
+        if ok and h then parent = h end
+    end
+    if not parent then
+        local ok, cg = pcall(function() return CoreGui end)
+        if ok and cg then parent = cg end
+    end
+    if not parent then
+        parent = player:WaitForChild("PlayerGui", 10) or player:FindFirstChildOfClass("PlayerGui")
+    end
+    if parent then
+        selamat(function() gui.Parent = parent end)
+    end
+    if not gui.Parent then
+        pcall(function() gui.Parent = CoreGui end)
+    end
+    return gui.Parent
 end
 
-local function hookGuiLifecycle(gui)
-	local sudahTutup = false
-	local function tutup()
-		if sudahTutup then
-			return
-		end
-		sudahTutup = true
-		shutdown()
-	end
-	pcall(function()
-		gui.Destroying:Connect(tutup)
-	end)
-	pcall(function()
-		gui.AncestryChanged:Connect(function(_, parent)
-			if not parent then
-				tutup()
-			end
-		end)
-	end)
+local function buatUI()
+    local okUI, NextUI = pcall(function()
+        return loadstring(game:HttpGet("https://diser.me/nextui/source.lua"))()
+    end)
+
+    if okUI and type(NextUI) == "table" and NextUI.CreateWindow then
+        log("NextUI dimuatkan.")
+        NextUI.ConfigFolder = CONFIG_DIR
+
+        local okWin, Window = pcall(function()
+            return NextUI:CreateWindow({
+                Title = "AFK Monitor v3",
+                SubTitle = infoGame.Nama,
+                Theme = "Dark",
+                Size = Vector2.new(720, 480),
+                MobileButton = true
+            })
+        end)
+
+        if okWin and Window and Window.Gui then
+            State.mode = "nextui"
+            UI.gui = Window.Gui
+            local gui = Window.Gui
+
+            task.spawn(function()
+                task.wait(2)
+                pcall(function()
+                    if Window._intro then Window._intro = nil end
+                    if not Window.Visible then Window:Toggle(true) end
+                    if Window.MobileButton then Window.MobileButton.Visible = true end
+                end)
+                log("Tetingkap dipaparkan (Visible=" .. tostring(Window.Visible) .. ", Parent=" .. tostring(gui.Parent and gui.Parent.Name) .. ").")
+            end)
+
+            UI.notify = function(kind, title, content)
+                local fn = NextUI.Info
+                if kind == "success" then fn = NextUI.Success
+                elseif kind == "warning" then fn = NextUI.Warning
+                elseif kind == "error" then fn = NextUI.Error end
+                pcall(fn, NextUI, title, content)
+            end
+
+            local StatusTab = Window:AddTab({ Title = "Status", Icon = "activity" })
+            local SetTab = Window:AddTab({ Title = "Tetapan", Icon = "settings" })
+            local AlatTab = Window:AddTab({ Title = "Alat", Icon = "zap" })
+
+            local StatusSec = StatusTab:AddSection({ Title = "Status Langsung", Icon = "activity", Side = "Full" })
+            local statusPara = StatusSec:AddParagraph({ Title = "Ringkasan", Content = "Memuat..." })
+
+            local status = StatusSec:AddParagraph({ Title = "Status", Content = barisStatus() })
+            local reportToggle = StatusSec:AddToggle({
+                Title = "Mula Laporan Discord",
+                Description = "Hantar laporan berkala dan amaran kick",
+                Style = "Switch",
+                Default = false,
+                Callback = function(state)
+                    tukarLaporan(state)
+                end
+            })
+
+            StatusSec:AddButton({
+                Title = "Hantar Laporan Sekarang",
+                Description = "Hantar satu laporan tanpa mengubah jadual",
+                Callback = function()
+                    if hantarEmbed("Laporan Manual", "Laporan dihantar secara manual.", 3447003) then
+                        UI.notify("success", "Berjaya", "Laporan dihantar.")
+                        UI.refresh()
+                    end
+                end
+            })
+
+            local WebSec = SetTab:AddSection({ Title = "Discord", Icon = "send", Side = "Left" })
+            local AfkSec = SetTab:AddSection({ Title = "Anti-AFK & Klik", Icon = "shield", Side = "Right" })
+
+            local webBox = WebSec:AddTextbox({
+                Title = "Webhook URL",
+                Description = "Disimpan automatik",
+                Placeholder = "https://discord.com/api/webhooks/...",
+                Default = Settings.WebhookURL,
+                Finished = false,
+                Callback = function(text)
+                    Settings.WebhookURL = text
+                    simpanTetapan()
+                    UI.refresh()
+                end
+            })
+
+            WebSec:AddSlider({
+                Title = "Selang Laporan",
+                Description = "Kekerapan laporan dihantar",
+                Min = 1,
+                Max = 60,
+                Default = Settings.IntervalMinit,
+                Increment = 1,
+                Suffix = " min",
+                Callback = function(v)
+                    Settings.IntervalMinit = math.floor(v)
+                    simpanTetapan()
+                    UI.refresh()
+                end
+            })
+
+            WebSec:AddToggle({
+                Title = "Auto-Mula",
+                Description = "Mulakan laporan bila skrip dimuatkan",
+                Style = "Switch",
+                Default = Settings.AutoStart,
+                Callback = function(v)
+                    Settings.AutoStart = v
+                    simpanTetapan()
+                end
+            })
+
+            local antiToggle = AfkSec:AddToggle({
+                Title = "Anti-AFK",
+                Description = "Elak kick selepas 20 minit idle",
+                Style = "Switch",
+                Default = Settings.AntiAFK,
+                Callback = function(v)
+                    setAntiAfk(v)
+                end
+            })
+
+            local clickToggle = AfkSec:AddToggle({
+                Title = "Auto Clicker",
+                Description = "Klik automatik di tengah skrin",
+                Style = "Switch",
+                Default = Settings.AutoClick,
+                Callback = function(v)
+                    tukarKlik(v)
+                end
+            })
+
+            AfkSec:AddSlider({
+                Title = "Kelajuan Klik",
+                Description = "Jarak masa setiap klik",
+                Min = 0.1,
+                Max = 5,
+                Default = Settings.AutoClickDelay,
+                Increment = 0.1,
+                Suffix = " s",
+                Callback = function(v)
+                    Settings.AutoClickDelay = v
+                    simpanTetapan()
+                    UI.refresh()
+                end
+            })
+
+            AfkSec:AddToggle({
+                Title = "Jitter Klik",
+                Description = "Ubah sedikit posisi klik",
+                Style = "Switch",
+                Default = Settings.ClickJitter,
+                Callback = function(v)
+                    Settings.ClickJitter = v
+                    simpanTetapan()
+                end
+            })
+
+            local bateriToggle = AfkSec:AddToggle({
+                Title = "Jimat Bateri (3D Off)",
+                Description = "Matikan render 3D semasa AFK",
+                Style = "Switch",
+                Default = Settings.BatterySaver,
+                Callback = function(v)
+                    setBateri(v)
+                end
+            })
+
+            AlatTab:AddButton({
+                Title = "Uji Webhook",
+                Description = "Hantar mesej ujian ke Discord",
+                Callback = function()
+                    if hantarEmbed("Ujian Webhook", "Sambungan AFK Monitor v3 berjaya!", 5793266) then
+                        UI.notify("success", "Berjaya", "Mesej ujian dihantar.")
+                    end
+                end
+            })
+
+            AlatTab:AddButton({
+                Title = "Salin Ringkasan Sesi",
+                Description = "Salin status terkini ke clipboard",
+                Callback = function()
+                    if setclipboard then
+                        setclipboard(ringkasanSesi())
+                        UI.notify("success", "Disalin", "Ringkasan sesi disalin.")
+                    else
+                        UI.notify("warning", "Tidak Disokong", ringkasanSesi())
+                    end
+                end
+            })
+
+            AlatTab:AddButton({
+                Title = "Salin Pautan Server",
+                Description = "Buka semula server yang sama",
+                Callback = function()
+                    local link = "roblox://experiences/start?placeId=" .. tostring(game.PlaceId) ..
+                        "&gameInstanceId=" .. tostring(game.JobId)
+                    if setclipboard then
+                        setclipboard(link)
+                        UI.notify("success", "Disalin", "Pautan server disalin.")
+                    else
+                        UI.notify("warning", "Tidak Disokong", link)
+                    end
+                end
+            })
+
+            AlatTab:AddConfigManager({})
+
+            UI.setRunning = function(on)
+                pcall(function() reportToggle:Set(on and true or false, true) end)
+            end
+            UI.setClicking = function(on)
+                pcall(function() clickToggle:Set(on and true or false, true) end)
+            end
+            UI.setAntiAfk = function(on)
+                pcall(function() antiToggle:Set(on and true or false, true) end)
+            end
+            UI.setBattery = function(on)
+                pcall(function() bateriToggle:Set(on and true or false, true) end)
+            end
+            UI.refresh = function()
+                pcall(function() status:Set("Status", barisStatus()) end)
+                pcall(function()
+                    statusPara:Set("Ringkasan", "Laporan #" .. State.reportCount ..
+                        " | Sesi " .. State.session ..
+                        "\nButang sembunyi: RightShift atau Insert")
+                end)
+            end
+
+            gui.AncestryChanged:Connect(function(_, parent)
+                if not parent then
+                    State.running = false
+                    State.clickEnabled = false
+                    State.session = State.session + 1
+                    State.clickSession = State.clickSession + 1
+                    if State.batterySaver then
+                        pcall(function() RunService:Set3dRenderingEnabled(true) end)
+                    end
+                end
+            end)
+
+            UI.refresh()
+            if Settings.AutoStart and webhookSah(Settings.WebhookURL) then
+                pcall(function() reportToggle:Set(true) end)
+            end
+            return
+        end
+
+        log("CreateWindow gagal: " .. tostring(Window))
+    else
+        log("NextUI gagal dimuat: " .. tostring(NextUI))
+    end
+
+    -- UI sandaran ringkas tetapi berfungsi
+    State.mode = "fallback"
+    local gui = Instance.new("ScreenGui")
+    gui.Name = "AFKMonitorFallback"
+    gui.ResetOnSpawn = false
+    gui.DisplayOrder = 9999
+    gui.IgnoreGuiInset = true
+    parentGui(gui)
+    UI.gui = gui
+
+    local frame = Instance.new("Frame")
+    frame.Size = UDim2.new(0, 300, 0, 360)
+    frame.Position = UDim2.new(0, 16, 0.3, 0)
+    frame.BackgroundColor3 = Color3.fromRGB(28, 30, 38)
+    frame.BorderSizePixel = 0
+    frame.Active = true
+    frame.Draggable = true
+    frame.Parent = gui
+
+    local corner = Instance.new("UICorner")
+    corner.CornerRadius = UDim.new(0, 8)
+    corner.Parent = frame
+
+    local title = Instance.new("TextLabel")
+    title.Size = UDim2.new(1, -16, 0, 28)
+    title.Position = UDim2.new(0, 8, 0, 6)
+    title.BackgroundTransparency = 1
+    title.Font = Enum.Font.GothamBold
+    title.TextSize = 13
+    title.TextColor3 = Color3.fromRGB(255, 210, 100)
+    title.TextXAlignment = Enum.TextXAlignment.Left
+    title.Text = "AFK Monitor v3 (Sandaran)"
+    title.Parent = frame
+
+    local statusLbl = Instance.new("TextLabel")
+    statusLbl.Size = UDim2.new(1, -16, 0, 130)
+    statusLbl.Position = UDim2.new(0, 8, 0, 36)
+    statusLbl.BackgroundTransparency = 1
+    statusLbl.Font = Enum.Font.Gotham
+    statusLbl.TextSize = 11
+    statusLbl.TextColor3 = Color3.fromRGB(210, 214, 224)
+    statusLbl.TextXAlignment = Enum.TextXAlignment.Left
+    statusLbl.TextYAlignment = Enum.TextYAlignment.Top
+    statusLbl.TextWrapped = true
+    statusLbl.Text = barisStatus()
+    statusLbl.Parent = frame
+
+    local box = Instance.new("TextBox")
+    box.Size = UDim2.new(1, -16, 0, 26)
+    box.Position = UDim2.new(0, 8, 0, 170)
+    box.BackgroundColor3 = Color3.fromRGB(42, 45, 56)
+    box.BorderSizePixel = 0
+    box.ClearTextOnFocus = false
+    box.Font = Enum.Font.Gotham
+    box.TextSize = 11
+    box.TextColor3 = Color3.fromRGB(235, 235, 240)
+    box.PlaceholderText = "https://discord.com/api/webhooks/..."
+    box.Text = Settings.WebhookURL
+    box.Parent = frame
+
+    local function btn(text, y, callback)
+        local b = Instance.new("TextButton")
+        b.Size = UDim2.new(0.5, -12, 0, 30)
+        b.Position = UDim2.new(0, 8, 0, y)
+        b.BackgroundColor3 = Color3.fromRGB(52, 120, 246)
+        b.BorderSizePixel = 0
+        b.Font = Enum.Font.GothamBold
+        b.TextSize = 12
+        b.TextColor3 = Color3.new(1, 1, 1)
+        b.Text = text
+        b.Parent = frame
+        local c = Instance.new("UICorner")
+        c.CornerRadius = UDim.new(0, 6)
+        c.Parent = b
+        b.MouseButton1Click:Connect(callback)
+        return b
+    end
+
+    local startBtn = btn("Mula Laporan", 206, function()
+        tukarLaporan(not State.running)
+    end)
+
+    local clickBtn = btn("Auto Click", 206, function()
+        tukarKlik(not State.clickEnabled)
+    end)
+    clickBtn.Position = UDim2.new(0.5, 4, 0, 206)
+
+    local antiBtn = btn("Anti-AFK", 244, function()
+        setAntiAfk(not Settings.AntiAFK)
+    end)
+
+    local testBtn = btn("Uji Webhook", 244, function()
+        hantarEmbed("Ujian Webhook", "UI sandaran berjaya dihubungkan.", 5793266)
+    end)
+    testBtn.Position = UDim2.new(0.5, 4, 0, 244)
+
+    local closeBtn = btn("Tutup UI", 282, function()
+        hentiKlik()
+        hentiLaporan(true)
+        if State.batterySaver then
+            pcall(function() RunService:Set3dRenderingEnabled(true) end)
+        end
+        gui:Destroy()
+    end)
+
+    local refreshBtn = btn("Muat Semula", 282, function()
+        statusLbl.Text = barisStatus()
+    end)
+    refreshBtn.Position = UDim2.new(0.5, 4, 0, 282)
+
+    box.FocusLost:Connect(function()
+        Settings.WebhookURL = box.Text
+        simpanTetapan()
+        statusLbl.Text = barisStatus()
+    end)
+
+    UI.notify = function(kind, ttl, content)
+        statusLbl.Text = "[" .. kind:upper() .. "] " .. ttl .. "\n" .. tostring(content or "") .. "\n\n" .. barisStatus()
+    end
+    UI.refresh = function()
+        statusLbl.Text = barisStatus()
+        startBtn.Text = State.running and "Henti Laporan" or "Mula Laporan"
+        clickBtn.Text = State.clickEnabled and "Henti Klik" or "Auto Click"
+        antiBtn.Text = Settings.AntiAFK and "Anti-AFK: ON" or "Anti-AFK: OFF"
+        startBtn.BackgroundColor3 = State.running and Color3.fromRGB(210, 70, 70) or Color3.fromRGB(52, 120, 246)
+        clickBtn.BackgroundColor3 = State.clickEnabled and Color3.fromRGB(210, 70, 70) or Color3.fromRGB(52, 120, 246)
+    end
+    UI.setRunning = function() end
+    UI.setClicking = function() end
+    UI.setAntiAfk = function(on)
+        Settings.AntiAFK = on
+    end
+    UI.setBattery = function() end
+
+    UI.refresh()
 end
 
--- ============================================================
--- 5. MUAT TURUN & LANCAR NextUI (pcall + log berperingkat)
--- ============================================================
-local function httpGet(url)
-	local ok, body = pcall(function()
-		return game:HttpGet(url, true)
-	end)
-	if ok and type(body) == "string" and #body > 0 then
-		return body
-	end
-	ok, body = pcall(function()
-		return game:HttpGet(url)
-	end)
-	if ok and type(body) == "string" and #body > 0 then
-		return body
-	end
-	return nil, tostring(body)
-end
-
-local function loadNextUI()
-	log("Memuat turun NextUI: " .. NEXTUI_URL)
-	local sumber, ralat = httpGet(NEXTUI_URL)
-	if not sumber then
-		return nil, "Muat turun gagal (" .. tostring(ralat) .. ")"
-	end
-	log("NextUI dimuat turun: " .. #sumber .. " bait.")
-	if #sumber < 1000 or not string.find(sumber, "NextUI", 1, true) then
-		return nil, "Kandungan tidak sah (bukan sumber NextUI)."
-	end
-
-	local chunk, err = loadstring(sumber, "=NextUI")
-	if not chunk then
-		return nil, "Ralat sintaks: " .. tostring(err)
-	end
-	log("Sumber NextUI berjaya dikompil.")
-
-	local ok, lib = pcall(chunk)
-	if not ok then
-		return nil, "Ralat laksana: " .. tostring(lib)
-	end
-	if type(lib) ~= "table" or type(lib.CreateWindow) ~= "function" then
-		return nil, "Perpustakaan tidak sah (CreateWindow tiada)."
-	end
-	log("NextUI v" .. tostring(lib.Version or "?") .. " sedia digunakan.")
-	return lib
-end
-
--- ============================================================
--- 6. UI UTAMA (NextUI)
--- ============================================================
-local isConfigReady = false
-local saveConfig -- diisytiharkan awal; digunakan oleh callback di bawah
-
-local function syncFromFlags(NextUI)
-	local f = NextUI.Flags or {}
-	state.webhook = tostring(f.WebhookURL or "")
-	local iv = tonumber(f.IntervalMinit) or 10
-	if iv < 1 then
-		iv = 1
-	elseif iv > 60 then
-		iv = 60
-	end
-	state.interval = iv
-	state.antiAfk = f.AntiAFK ~= false
-	state.autoStart = f.AutoStart == true
-
-	-- Tulis semula nilai yang telah dinormalisasi supaya konsisten
-	f.WebhookURL = state.webhook
-	f.IntervalMinit = state.interval
-	f.AntiAFK = state.antiAfk
-	f.AutoStart = state.autoStart
-
-	log(string.format(
-		"Flags disegerakkan: webhook=%s interval=%d antiAfk=%s autoStart=%s",
-		state.webhook ~= "" and "ada" or "kosong",
-		state.interval,
-		tostring(state.antiAfk),
-		tostring(state.autoStart)
-	))
-end
-
-local function mountNextUI()
-	state.destroyed = false
-	isConfigReady = false
-	local NextUI, ralat = loadNextUI()
-	if not NextUI then
-		return nil, ralat
-	end
-
-	NextUI.ConfigFolder = "AFKMonitor"
-
-	local okCreate, Window = pcall(function()
-		return NextUI:CreateWindow({
-			Title = "AFK Monitor",
-			SubTitle = "Discord Webhook & Anti-AFK",
-			Theme = "Dark",
-			Size = Vector2.new(620, 420),
-			MobileButton = true, -- Android: papu butang toggle walau KeyboardEnabled = true
-		})
-	end)
-	if not okCreate or type(Window) ~= "table" or not Window.Gui then
-		return nil, "CreateWindow gagal: " .. tostring(Window)
-	end
-	log("Tetingkap NextUI dicipta.")
-
-	-- Pastikan GUI benar-benar terpasang (Delta kadang-kadang senyap gagal)
-	local gui = Window.Gui
-	local coreGui = game:GetService("CoreGui")
-	if gui.Parent == coreGui and not (syn and syn.protect_gui) then
-		logwarn("GUI berada di CoreGui tanpa protect_gui - memindahkan ke parent selamat.")
-		parentGui(gui)
-	end
-	if not gui.Parent then
-		logwarn("GUI tidak mempunyai parent - cuba memasang semula.")
-		if not parentGui(gui) then
-			pcall(function()
-				gui:Destroy()
-			end)
-			return nil, "Tidak dapat memasang GUI ke gethui/CoreGui/PlayerGui."
-		end
-	end
-	hookGuiLifecycle(gui)
-
-	-- Tab & kawalan
-	local okBuild, buildErr = pcall(function()
-		local MainTab = Window:AddTab({ Title = "Utama", Icon = "activity" })
-		local WebhookSec = MainTab:AddSection({ Title = "Discord Webhook", Icon = "send", Side = "Left" })
-		local AfkSec = MainTab:AddSection({ Title = "Anti-AFK & Status", Icon = "shield", Side = "Right" })
-
-		local webhookBox = WebhookSec:AddTextbox({
-			Title = "Webhook URL",
-			Description = "Disimpan secara automatik di peranti",
-			Placeholder = "https://discord.com/api/webhooks/...",
-			Flag = "WebhookURL",
-			Finished = false,
-			Callback = function(value)
-				state.webhook = tostring(value or "")
-				saveConfig()
-			end,
-		})
-
-		local intervalSlider = WebhookSec:AddSlider({
-			Title = "Selang Laporan",
-			Description = "Kekerapan laporan dihantar ke Discord",
-			Min = 1,
-			Max = 60,
-			Default = 10,
-			Increment = 1,
-			Suffix = " min",
-			Flag = "IntervalMinit",
-			Callback = function()
-				syncFromFlags(NextUI)
-				saveConfig()
-				render()
-			end,
-		})
-
-		WebhookSec:AddToggle({
-			Title = "Auto-Mula Bila Masuk Game",
-			Description = "Terus aktifkan laporan semasa Autoexecute",
-			Style = "Switch",
-			Default = false,
-			Flag = "AutoStart",
-			Callback = function(value)
-				state.autoStart = value == true
-				saveConfig()
-			end,
-		})
-
-		WebhookSec:AddButton({
-			Title = "Uji Webhook",
-			Description = "Hantar mesej ujian ke Discord",
-			Callback = function()
-				if sendToDiscord("🔔 Ujian Webhook", "Sambungan dari Delta ke Discord berjaya!", 5793266) then
-					notify("Success", "Berjaya", "Mesej ujian telah dihantar.")
-				end
-			end,
-		})
-
-		local statusPara = AfkSec:AddParagraph({
-			Title = "Status Semasa",
-			Content = "Laporan: Tidak Aktif\nTempoh AFK: 0j 0m 0s\nAnti-AFK Dielak: 0 kali",
-		})
-
-		local antiAfkToggle = AfkSec:AddToggle({
-			Title = "Aktifkan Anti-AFK",
-			Description = "Elak kena kick selepas 20 minit idle",
-			Style = "Switch",
-			Default = true,
-			Flag = "AntiAFK",
-			Callback = function(value)
-				state.antiAfk = value == true
-				saveConfig()
-				render()
-			end,
-		})
-
-		local reportToggle = AfkSec:AddToggle({
-			Title = "Mula Laporan Discord",
-			Description = "Hantar laporan AFK secara berkala",
-			Style = "Switch",
-			Default = false,
-			Callback = function(value)
-				if value then
-					startSession()
-				else
-					stopSession(true)
-				end
-			end,
-		})
-
-		local ConfigTab = Window:AddTab({ Title = "Tetapan", Icon = "settings" })
-		local ConfigSec = ConfigTab:AddSection({ Title = "Pengurus Konfigurasi", Icon = "save", Side = "Full" })
-		ConfigSec:AddConfigManager({})
-
-		ui.notify = function(kind, tajuk, kandungan)
-			local fn = NextUI[kind] or NextUI.Info
-			if type(fn) == "function" then
-				fn(NextUI, tajuk, kandungan)
-			end
-		end
-
-		-- Auto-load konfigurasi (dijaga pcall)
-		if type(NextUI.LoadConfig) == "function" and readfile and isfile then
-			local okLoad, hasil = pcall(function()
-				return NextUI:LoadConfig(CONFIG_NAME)
-			end)
-			if not okLoad then
-				logwarn("LoadConfig gagal: " .. tostring(hasil))
-			elseif hasil then
-				log("Konfigurasi '" .. CONFIG_NAME .. "' dimuat.")
-				notify("Info", "Tetapan Dipulihkan", "Konfigurasi terakhir telah dimuat.")
-			else
-				log("Tiada konfigurasi disimpan lagi.")
-			end
-		else
-			log("Auto-load tidak disokong executor ini.")
-		end
-
-		syncFromFlags(NextUI)
-
-		-- Paparkan nilai yang dimuat pada kawalan
-		pcall(function()
-			webhookBox:Set(state.webhook)
-		end)
-		pcall(function()
-			intervalSlider:Set(state.interval, true)
-		end)
-		pcall(function()
-			antiAfkToggle:Set(state.antiAfk, true)
-		end)
-
-		isConfigReady = true
-
-		ui.render = function()
-			local statusTxt = state.running and ("Aktif (Setiap " .. state.interval .. "m)") or "Tidak Aktif"
-			pcall(function()
-				statusPara:Set("Status Semasa", string.format(
-					"Laporan: %s\nTempoh AFK: %s\nAnti-AFK Dielak: %d kali",
-					statusTxt, formatTime(elapsed()), state.antiAfkCount
-				))
-			end)
-		end
-
-		-- Auto-Start selepas konfigurasi dimuat
-		if state.autoStart and isValidWebhook(state.webhook) then
-			log("Auto-Start diaktifkan.")
-			pcall(function()
-				reportToggle:Set(true)
-			end)
-			if not state.running then
-				startSession()
-			end
-		end
-
-	end)
-
-	if not okBuild then
-		logwarn("Pembinaan kawalan UI gagal: " .. tostring(buildErr))
-		pcall(function()
-			gui:Destroy()
-		end)
-		return nil, "Kawalan UI gagal dibina: " .. tostring(buildErr)
-	end
-
-	render()
-	ensureIdleConnection()
-
-	-- NextUI memainkan intro ~6 saat dan hanya memaparkan tetingkap jika
-	-- gui.Parent masih wujud. Paksa paparan jika intro terlalu lama.
-	task.spawn(function()
-		local mula = os.clock()
-		while Window._intro and (os.clock() - mula) < 12 and gui.Parent do
-			task.wait(0.1)
-		end
-		if Window._intro then
-			logwarn("Intro NextUI terlalu lama - memaksa paparan tetingkap.")
-			Window._queued = true
-			Window._intro = nil
-		end
-		if not gui.Parent then
-			return
-		end
-		pcall(function()
-			Window:Toggle(true)
-		end)
-		pcall(function()
-			if Window._main then
-				Window._main.Visible = true
-			end
-			Window.Visible = true
-			if Window.MobileButton then
-				Window.MobileButton.Visible = true
-			end
-		end)
-		log("Tetingkap NextUI dipaparkan (Visible=" .. tostring(Window.Visible) .. ").")
-	end)
-
-	return Window
-end
-
--- ============================================================
--- 7. FALLBACK UI (jika NextUI gagal dimuat)
--- ============================================================
-local function saveFallbackConfig()
-	local ok = pcall(function()
-		if makefolder and isfolder and not isfolder("AFKMonitor") then
-			makefolder("AFKMonitor")
-		end
-		writefile(FALLBACK_CONFIG, HttpService:JSONEncode({
-			WebhookURL = state.webhook,
-			IntervalMinit = state.interval,
-			AntiAFK = state.antiAfk,
-			AutoStart = state.autoStart,
-		}))
-	end)
-	if not ok then
-		logwarn("Simpan konfigurasi fallback gagal.")
-	end
-end
-
-local function loadFallbackConfig()
-	if not (readfile and isfile) then
-		return
-	end
-	local ok, data = pcall(function()
-		if not isfile(FALLBACK_CONFIG) then
-			return nil
-		end
-		return HttpService:JSONDecode(readfile(FALLBACK_CONFIG))
-	end)
-	if ok and type(data) == "table" then
-		state.webhook = tostring(data.WebhookURL or "")
-		local iv = tonumber(data.IntervalMinit) or 10
-		state.interval = math.clamp(iv, 1, 60)
-		state.antiAfk = data.AntiAFK ~= false
-		state.autoStart = data.AutoStart == true
-		log("Konfigurasi fallback dimuat.")
-	end
-end
-
-local function buildFallback(reason)
-	state.destroyed = false
-	loadFallbackConfig()
-
-	local gui = Instance.new("ScreenGui")
-	gui.Name = "AFKMonitorFallback"
-	gui.ResetOnSpawn = false
-	gui.DisplayOrder = 2147483647
-	gui.IgnoreGuiInset = true
-	pcall(function()
-		if syn and syn.protect_gui then
-			syn.protect_gui(gui)
-		end
-	end)
-	if not parentGui(gui) then
-		pcall(function()
-			gui.Parent = player:WaitForChild("PlayerGui")
-		end)
-	end
-	hookGuiLifecycle(gui)
-
-	local main = Instance.new("Frame")
-	main.Name = "Main"
-	main.Size = UDim2.fromOffset(330, 400)
-	main.Position = UDim2.new(0.5, -165, 0.5, -200)
-	main.BackgroundColor3 = Color3.fromRGB(24, 24, 28)
-	main.BorderSizePixel = 0
-	main.Active = true
-	main.Parent = gui
-
-	local corner = Instance.new("UICorner")
-	corner.CornerRadius = UDim.new(0, 10)
-	corner.Parent = main
-
-	local stroke = Instance.new("UIStroke")
-	stroke.Color = Color3.fromRGB(60, 60, 70)
-	stroke.Thickness = 1
-	stroke.Parent = main
-
-	local header = Instance.new("Frame")
-	header.Size = UDim2.new(1, 0, 0, 44)
-	header.BackgroundColor3 = Color3.fromRGB(32, 32, 38)
-	header.BorderSizePixel = 0
-	header.Parent = main
-	local headerCorner = Instance.new("UICorner")
-	headerCorner.CornerRadius = UDim.new(0, 10)
-	headerCorner.Parent = header
-
-	local title = Instance.new("TextLabel")
-	title.Position = UDim2.fromOffset(14, 6)
-	title.Size = UDim2.new(1, -50, 0, 18)
-	title.BackgroundTransparency = 1
-	title.Font = Enum.Font.GothamBold
-	title.TextSize = 14
-	title.TextXAlignment = Enum.TextXAlignment.Left
-	title.TextColor3 = Color3.fromRGB(240, 240, 245)
-	title.Text = "AFK Monitor"
-	title.Parent = header
-
-	local sub = Instance.new("TextLabel")
-	sub.Position = UDim2.fromOffset(14, 23)
-	sub.Size = UDim2.new(1, -50, 0, 14)
-	sub.BackgroundTransparency = 1
-	sub.Font = Enum.Font.Gotham
-	sub.TextSize = 11
-	sub.TextXAlignment = Enum.TextXAlignment.Left
-	sub.TextColor3 = Color3.fromRGB(150, 150, 160)
-	sub.Text = "Mod ringkas (NextUI gagal dimuat)"
-	sub.Parent = header
-
-	local close = Instance.new("TextButton")
-	close.AnchorPoint = Vector2.new(1, 0)
-	close.Position = UDim2.new(1, -10, 0, 12)
-	close.Size = UDim2.fromOffset(22, 22)
-	close.BackgroundColor3 = Color3.fromRGB(60, 60, 70)
-	close.Text = "X"
-	close.Font = Enum.Font.GothamBold
-	close.TextSize = 12
-	close.TextColor3 = Color3.fromRGB(240, 240, 245)
-	close.AutoButtonColor = true
-	close.Parent = header
-	local closeCorner = Instance.new("UICorner")
-	closeCorner.CornerRadius = UDim.new(0, 6)
-	closeCorner.Parent = close
-	close.MouseButton1Click:Connect(function()
-		gui:Destroy()
-	end)
-
-	local reasonLabel = Instance.new("TextLabel")
-	reasonLabel.Position = UDim2.fromOffset(14, 52)
-	reasonLabel.Size = UDim2.new(1, -28, 0, 46)
-	reasonLabel.BackgroundTransparency = 1
-	reasonLabel.Font = Enum.Font.Gotham
-	reasonLabel.TextSize = 11
-	reasonLabel.TextWrapped = true
-	reasonLabel.TextYAlignment = Enum.TextYAlignment.Top
-	reasonLabel.TextXAlignment = Enum.TextXAlignment.Left
-	reasonLabel.TextColor3 = Color3.fromRGB(255, 150, 150)
-	reasonLabel.Text = "Punca: " .. tostring(reason or "tidak diketahui")
-	reasonLabel.Parent = main
-
-	local statusLabel = Instance.new("TextLabel")
-	statusLabel.Position = UDim2.fromOffset(14, 104)
-	statusLabel.Size = UDim2.new(1, -28, 0, 48)
-	statusLabel.BackgroundColor3 = Color3.fromRGB(32, 32, 38)
-	statusLabel.BorderSizePixel = 0
-	statusLabel.Font = Enum.Font.Gotham
-	statusLabel.TextSize = 12
-	statusLabel.TextWrapped = true
-	statusLabel.TextXAlignment = Enum.TextXAlignment.Left
-	statusLabel.TextColor3 = Color3.fromRGB(220, 220, 230)
-	statusLabel.Text = "Status: Tidak Aktif"
-	statusLabel.Parent = main
-	local statusCorner = Instance.new("UICorner")
-	statusCorner.CornerRadius = UDim.new(0, 6)
-	statusCorner.Parent = statusLabel
-
-	local webhookBox = Instance.new("TextBox")
-	webhookBox.Position = UDim2.fromOffset(14, 160)
-	webhookBox.Size = UDim2.new(1, -28, 0, 30)
-	webhookBox.BackgroundColor3 = Color3.fromRGB(32, 32, 38)
-	webhookBox.BorderSizePixel = 0
-	webhookBox.Font = Enum.Font.Gotham
-	webhookBox.TextSize = 11
-	webhookBox.TextXAlignment = Enum.TextXAlignment.Left
-	webhookBox.TextColor3 = Color3.fromRGB(235, 235, 240)
-	webhookBox.PlaceholderText = "URL Discord Webhook"
-	webhookBox.PlaceholderColor3 = Color3.fromRGB(130, 130, 140)
-	webhookBox.Text = state.webhook
-	webhookBox.ClearTextOnFocus = false
-	webhookBox.Parent = main
-	local webhookCorner = Instance.new("UICorner")
-	webhookCorner.CornerRadius = UDim.new(0, 6)
-	webhookCorner.Parent = webhookBox
-
-	local intervalBox = Instance.new("TextBox")
-	intervalBox.Position = UDim2.fromOffset(14, 196)
-	intervalBox.Size = UDim2.fromOffset(80, 30)
-	intervalBox.BackgroundColor3 = Color3.fromRGB(32, 32, 38)
-	intervalBox.BorderSizePixel = 0
-	intervalBox.Font = Enum.Font.Gotham
-	intervalBox.TextSize = 12
-	intervalBox.TextColor3 = Color3.fromRGB(235, 235, 240)
-	intervalBox.Text = tostring(state.interval)
-	intervalBox.PlaceholderText = "minit"
-	intervalBox.ClearTextOnFocus = false
-	intervalBox.Parent = main
-	local intervalCorner = Instance.new("UICorner")
-	intervalCorner.CornerRadius = UDim.new(0, 6)
-	intervalCorner.Parent = intervalBox
-
-	local intervalLabel = Instance.new("TextLabel")
-	intervalLabel.Position = UDim2.fromOffset(102, 196)
-	intervalLabel.Size = UDim2.new(1, -116, 0, 30)
-	intervalLabel.BackgroundTransparency = 1
-	intervalLabel.Font = Enum.Font.Gotham
-	intervalLabel.TextSize = 11
-	intervalLabel.TextXAlignment = Enum.TextXAlignment.Left
-	intervalLabel.TextColor3 = Color3.fromRGB(150, 150, 160)
-	intervalLabel.Text = "Selang laporan (1-60 minit)"
-	intervalLabel.Parent = main
-
-	local function makeButton(text, x, y, w, h, warna)
-		local btn = Instance.new("TextButton")
-		btn.Position = UDim2.fromOffset(x, y)
-		btn.Size = UDim2.fromOffset(w, h)
-		btn.BackgroundColor3 = warna
-		btn.BorderSizePixel = 0
-		btn.Font = Enum.Font.GothamBold
-		btn.TextSize = 12
-		btn.TextColor3 = Color3.fromRGB(240, 240, 245)
-		btn.Text = text
-		btn.AutoButtonColor = true
-		btn.Parent = main
-		local c = Instance.new("UICorner")
-		c.CornerRadius = UDim.new(0, 6)
-		c.Parent = btn
-		return btn
-	end
-
-	local startBtn = makeButton("Mula Laporan", 14, 236, 145, 32, Color3.fromRGB(60, 130, 90))
-	local afkBtn = makeButton("Anti-AFK: Aktif", 171, 236, 145, 32, Color3.fromRGB(70, 70, 82))
-	local testBtn = makeButton("Uji Webhook", 14, 276, 145, 32, Color3.fromRGB(70, 70, 82))
-	local retryBtn = makeButton("Muat NextUI Semula", 171, 276, 145, 32, Color3.fromRGB(70, 70, 82))
-
-	local logLabel = Instance.new("TextLabel")
-	logLabel.Position = UDim2.fromOffset(14, 320)
-	logLabel.Size = UDim2.new(1, -28, 0, 66)
-	logLabel.BackgroundTransparency = 1
-	logLabel.Font = Enum.Font.Gotham
-	logLabel.TextSize = 11
-	logLabel.TextWrapped = true
-	logLabel.TextXAlignment = Enum.TextXAlignment.Left
-	logLabel.TextYAlignment = Enum.TextYAlignment.Top
-	logLabel.TextColor3 = Color3.fromRGB(150, 150, 160)
-	logLabel.Text = "Sedia. Masukkan webhook untuk mula."
-	logLabel.Parent = main
-
-	-- Dragging (mobile + desktop)
-	local dragging, dragInput, dragStart, startPos = false, nil, nil, nil
-	header.InputBegan:Connect(function(input)
-		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-			dragging = true
-			dragStart = input.Position
-			startPos = main.Position
-			input.Changed:Connect(function()
-				if input.UserInputState == Enum.UserInputState.End then
-					dragging = false
-				end
-			end)
-		end
-	end)
-	header.InputChanged:Connect(function(input)
-		if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
-			dragInput = input
-		end
-	end)
-	UserInputService.InputChanged:Connect(function(input)
-		if dragging and input == dragInput and dragStart and startPos then
-			local delta = input.Position - dragStart
-			main.Position = UDim2.new(
-				startPos.X.Scale,
-				startPos.X.Offset + delta.X,
-				startPos.Y.Scale,
-				startPos.Y.Offset + delta.Y
-			)
-		end
-	end)
-
-	webhookBox.FocusLost:Connect(function()
-		state.webhook = webhookBox.Text
-		saveFallbackConfig()
-		logLabel.Text = "Webhook disimpan."
-	end)
-
-	intervalBox.FocusLost:Connect(function()
-		local iv = tonumber(intervalBox.Text) or state.interval
-		state.interval = math.clamp(iv, 1, 60)
-		intervalBox.Text = tostring(state.interval)
-		saveFallbackConfig()
-		render()
-	end)
-
-	startBtn.MouseButton1Click:Connect(function()
-		if state.running then
-			stopSession(true)
-		else
-			state.webhook = webhookBox.Text
-			if not isValidWebhook(state.webhook) then
-				logLabel.Text = "Webhook tidak sah - isi URL Discord dahulu."
-				return
-			end
-			saveFallbackConfig()
-			startSession()
-		end
-	end)
-
-	afkBtn.MouseButton1Click:Connect(function()
-		state.antiAfk = not state.antiAfk
-		saveFallbackConfig()
-		render()
-	end)
-
-	testBtn.MouseButton1Click:Connect(function()
-		state.webhook = webhookBox.Text
-		if sendToDiscord("🔔 Ujian Webhook", "Sambungan dari Delta ke Discord berjaya!", 5793266, false) then
-			logLabel.Text = "Mesej ujian dihantar."
-		end
-	end)
-
-	retryBtn.MouseButton1Click:Connect(function()
-		logLabel.Text = "Cuba memuat NextUI semula..."
-		stopSession(false)
-		pcall(function()
-			gui:Destroy()
-		end)
-		task.defer(function()
-			local win, err = mountNextUI()
-			if not win then
-				buildFallback(err or "NextUI masih gagal dimuat")
-			end
-		end)
-	end)
-
-	ui.notify = function(kind, tajuk, kandungan)
-		logLabel.Text = tostring(tajuk) .. ": " .. tostring(kandungan)
-	end
-
-	ui.render = function()
-		local statusTxt = state.running and "Aktif" or "Tidak Aktif"
-		statusLabel.Text = string.format(
-			"Status: %s | Tempoh: %s\nAnti-AFK dielak: %d kali | Selang: %d min",
-			statusTxt, formatTime(elapsed()), state.antiAfkCount, state.interval
-		)
-		startBtn.Text = state.running and "Henti Laporan" or "Mula Laporan"
-		startBtn.BackgroundColor3 = state.running and Color3.fromRGB(140, 60, 60) or Color3.fromRGB(60, 130, 90)
-		afkBtn.Text = state.antiAfk and "Anti-AFK: Aktif" or "Anti-AFK: Mati"
-	end
-
-	ensureIdleConnection()
-	render()
-
-	if state.autoStart and isValidWebhook(state.webhook) then
-		log("Auto-Start (fallback) diaktifkan.")
-		startSession()
-	end
-
-	log("Fallback UI dipaparkan.")
-	return gui
-end
-
--- ============================================================
--- 8. PERSISTENSI KONFIGURASI (NextUI)
--- ============================================================
-saveConfig = function()
-	if not isConfigReady then
-		return
-	end
-	local NextUI = (getgenv and getgenv().NextUI) or nil
-	if not NextUI then
-		return
-	end
-	-- Pastikan flag mencerminkan state semasa sebelum menulis ke fail
-	local f = NextUI.Flags
-	if type(f) == "table" then
-		f.WebhookURL = state.webhook
-		f.IntervalMinit = state.interval
-		f.AntiAFK = state.antiAfk
-		f.AutoStart = state.autoStart
-	end
-	local ok, hasil = pcall(function()
-		return NextUI:SaveConfig(CONFIG_NAME)
-	end)
-	if not ok then
-		logwarn("SaveConfig gagal: " .. tostring(hasil))
-	end
-end
-
--- ============================================================
--- 9. MULA
--- ============================================================
-state.destroyed = false
-local okMount, window, ralat = pcall(function()
-	local win, err = mountNextUI()
-	return win, err
+-- 7. Acara permainan
+local idleConn = player.Idled:Connect(function()
+    if not Settings.AntiAFK then return end
+    pcall(function()
+        VirtualUser:CaptureController()
+        VirtualUser:ClickButton2(Vector2.new())
+    end)
+    pcall(function()
+        if mousemoverel then
+            mousemoverel(math.random(-2, 2), math.random(-2, 2))
+        end
+    end)
+    State.antiAfkCount = State.antiAfkCount + 1
+    UI.refresh()
 end)
 
-if not okMount then
-	ralat = tostring(window)
-	window = nil
-	logwarn("Ralat semasa memasang NextUI: " .. tostring(ralat))
+local errorConn = GuiService.ErrorMessageChanged:Connect(function(msg)
+    if msg and msg ~= "" then
+        State.lastKick = tostring(msg)
+        if State.running then
+            hantarEmbed("Amaran Kick", "Mesej Roblox: " .. tostring(msg), 16753920)
+        end
+        UI.refresh()
+    end
+end)
+
+-- 8. Mulakan
+muatTetapan()
+buatUI()
+
+if not UI.isAlive() then
+    log("GUI tidak dipasang. Skrip berhenti.")
+    if idleConn then idleConn:Disconnect() end
+    if errorConn then errorConn:Disconnect() end
+    return
 end
 
-if not window then
-	logwarn("NextUI tidak dapat digunakan: " .. tostring(ralat))
-	buildFallback(ralat or "tidak diketahui")
-else
-	log("AFK Monitor sedia digunakan.")
+log("GUI dipasang (mod: " .. State.mode .. ", parent: " .. tostring(UI.gui.Parent and UI.gui.Parent.Name) .. ").")
+
+-- Jam status: kemas kini setiap saat walaupun tiada laporan
+task.spawn(function()
+    while UI.isAlive() do
+        pcall(UI.refresh)
+        task.wait(1)
+    end
+    log("GUI ditutup. Semua gelung berhenti.")
+    State.running = false
+    State.clickEnabled = false
+    State.session = State.session + 1
+    State.clickSession = State.clickSession + 1
+    if State.batterySaver then
+        pcall(function() RunService:Set3dRenderingEnabled(true) end)
+    end
+    if idleConn then idleConn:Disconnect() end
+    if errorConn then errorConn:Disconnect() end
+end)
+
+if Settings.AutoClick then
+    tukarKlik(true)
 end
