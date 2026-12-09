@@ -8,6 +8,7 @@
  */
 
 const KV_PREFIX = "player:";
+const INDEX_KEY = "index:players";
 const HISTORY_MAX = 10;
 const TTL_SECONDS = 86400;
 
@@ -24,6 +25,25 @@ const toNumber = (value, fallback) => {
   const n = Number(value);
   return Number.isFinite(n) ? n : fallback;
 };
+
+/* Indeks pemain: KV list() boleh cached di edge sehingga ~60 saat, jadi senarai
+ * pemain baharu kadangkala tidak muncul serta-merta. Indeks ini ditulis bersama
+ * rekod supaya papan pemantau boleh terus memaparkannya. */
+async function bacaIndeks(env) {
+  try {
+    const data = await env.AFK_KV.get(INDEX_KEY, "json");
+    if (!Array.isArray(data)) return [];
+    return data.filter((e) => e && typeof e.name === "string");
+  } catch (err) {
+    return [];
+  }
+}
+
+async function tulisIndeks(env, entries) {
+  await env.AFK_KV.put(INDEX_KEY, JSON.stringify(entries), {
+    expirationTtl: TTL_SECONDS,
+  });
+}
 
 export async function onRequestPost(context) {
   const { request, env } = context;
@@ -100,6 +120,18 @@ export async function onRequestPost(context) {
     });
   } catch (err) {
     return json({ ok: false, error: "Gagal menulis ke KV: " + String(err) }, 500);
+  }
+
+  /* Kemas kini indeks pemain (buang entri lama supaya indeks tidak membesar). */
+  try {
+    const index = await bacaIndeks(env);
+    const fresh = index.filter(
+      (e) => e.name !== player && Number(e.updatedAt || 0) > now - TTL_SECONDS * 1000
+    );
+    fresh.push({ name: player, updatedAt: now });
+    await tulisIndeks(env, fresh);
+  } catch (err) {
+    /* Indeks hanya pembantu: senarai KV masih berfungsi tanpa ia. */
   }
 
   return json({ ok: true, player, updatedAt: now, historySize: history.length });

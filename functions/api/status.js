@@ -1,9 +1,14 @@
 /**
  * GET /api/status
  * Memulangkan semua pemain dalam AFK_KV, disusun ikut updatedAt terbaharu.
+ *
+ * Nama pemain diambil daripada indeks (index:players) dan digabungkan dengan
+ * senarai KV supaya pemain baharu dipaparkan serta-merta walaupun senarai KV
+ * masih cached di edge.
  */
 
 const KV_PREFIX = "player:";
+const INDEX_KEY = "index:players";
 const PAGE_LIMIT = 1000;
 
 const json = (body, status) =>
@@ -22,26 +27,50 @@ export async function onRequestGet(context) {
     return json({ ok: false, error: "KV binding AFK_KV tidak dijumpai.", players: [] }, 500);
   }
 
-  const players = [];
-  let cursor = undefined;
+  const names = new Set();
 
   try {
+    const index = await env.AFK_KV.get(INDEX_KEY, "json");
+    if (Array.isArray(index)) {
+      for (const entry of index) {
+        if (entry && typeof entry.name === "string" && entry.name) {
+          names.add(entry.name);
+        }
+      }
+    }
+  } catch (err) {
+    /* indeks optional; senarai KV di bawah tetap digunakan */
+  }
+
+  try {
+    let cursor = undefined;
     for (;;) {
       const page = await env.AFK_KV.list({ prefix: KV_PREFIX, cursor, limit: PAGE_LIMIT });
       const keys = page.keys || [];
 
-      const values = await Promise.all(
-        keys.map((item) => env.AFK_KV.get(item.name, "json"))
-      );
-
-      for (const value of values) {
-        if (value && typeof value === "object" && value.player) {
-          players.push(value);
-        }
+      for (const item of keys) {
+        names.add(String(item.name).slice(KV_PREFIX.length));
       }
 
       if (page.list_complete || !page.cursor) break;
       cursor = page.cursor;
+    }
+  } catch (err) {
+    return json({ ok: false, error: "Gagal membaca KV: " + String(err), players: [] }, 500);
+  }
+
+  const players = [];
+  const list = Array.from(names);
+
+  try {
+    const values = await Promise.all(
+      list.map((name) => env.AFK_KV.get(KV_PREFIX + name, "json"))
+    );
+
+    for (const value of values) {
+      if (value && typeof value === "object" && value.player) {
+        players.push(value);
+      }
     }
   } catch (err) {
     return json({ ok: false, error: "Gagal membaca KV: " + String(err), players: [] }, 500);

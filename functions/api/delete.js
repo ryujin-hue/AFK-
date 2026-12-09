@@ -4,6 +4,7 @@
  */
 
 const KV_PREFIX = "player:";
+const INDEX_KEY = "index:players";
 
 const json = (body, status) =>
   new Response(JSON.stringify(body), {
@@ -45,6 +46,18 @@ export async function onRequestDelete(context) {
     await env.AFK_KV.delete(key);
   } catch (err) {
     return json({ ok: false, error: "Gagal memadam: " + String(err) }, 500);
+  }
+
+  try {
+    const index = await env.AFK_KV.get(INDEX_KEY, "json");
+    if (Array.isArray(index)) {
+      const next = index.filter((e) => !(e && e.name === player));
+      await env.AFK_KV.put(INDEX_KEY, JSON.stringify(next), {
+        expirationTtl: 86400,
+      });
+    }
+  } catch (err) {
+    /* indeks optional */
   }
 
   return json({ ok: true, deleted: player });

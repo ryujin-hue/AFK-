@@ -118,7 +118,7 @@ Tetapan disimpan di peranti dalam `AFKMonitor/afk-monitor.json` dan `AFKMonitor/
 }
 ```
 
-`/api/update` menyimpan rekod di `player:<nama>` dengan TTL 24 jam dan menyimpan 10 titik `history` terakhir untuk graf ping.
+`/api/update` menyimpan rekod di `player:<nama>` dengan TTL 24 jam dan menyimpan 10 titik `history` terakhir untuk graf ping. Rekod turut didaftarkan dalam `index:players` supaya papan pemantau tidak menunggu cache senarai KV.
 
 ## Ujian API
 
@@ -141,4 +141,4 @@ curl -s -X DELETE "https://afk-monitor.pages.dev/api/delete?player=NamaPemain" \
 - Rekod hilang sendiri selepas 24 jam tanpa laporan baru.
 - Butang **Padam** pada kad memerlukan `API_SECRET`; ia disimpan dalam `localStorage` penyemak imbas sahaja.
 - Papan pemantau memuat semula setiap 15 saat. Butang **Jeda** menghentikan muat semula automatik.
-- KV bersifat *eventually consistent* — rekod baharu boleh mengambil masa sehingga ~60 saat untuk muncul pada senarai.
+- KV bersifat *eventually consistent* — supaya itu setiap laporan turut menyimpan indeks `index:players`; papan pemantau menggabungkan indeks dengan senarai KV, jadi pemain baharu dipaparkan serta-merta.
