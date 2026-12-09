@@ -150,7 +150,7 @@ main {
 /* ---------- Bento KPI strip ---------- */
 .kpi-strip {
   display: grid;
-  grid-template-columns: repeat(6, 1fr);
+  grid-template-columns: repeat(7, 1fr);
   gap: 10px;
   margin-bottom: 14px;
 }
@@ -188,6 +188,7 @@ main {
 .kpi--lime { --accent: var(--lime); }
 .kpi--crimson { --accent: var(--crimson); }
 .kpi--amber { --accent: var(--amber); }
+.kpi--rose { --accent: #FF6B7A; }
 
 /* ---------- Toolbar ---------- */
 .toolbar {
@@ -352,6 +353,7 @@ select.input {
 }
 .card.is-offline .banner { display: flex; }
 .banner b { color: var(--crimson); font-weight: 700; }
+.banner .p-hist { width: 100%; opacity: 0.75; font-size: 10px; }
 
 .timer {
   display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap;
@@ -531,7 +533,7 @@ select.input {
     </div>
     <div>
       <h1>AFK Monitor</h1>
-      <p>TELEMETRY HUD // v3.2</p>
+      <p>TELEMETRY HUD // v3.3</p>
     </div>
   </div>
 
@@ -590,6 +592,11 @@ select.input {
       <span class="kpi__k">Purata FPS</span>
       <span class="kpi__v" id="kpiFps">--</span>
       <span class="kpi__s">frame per saat</span>
+    </div>
+    <div class="kpi kpi--rose">
+      <span class="kpi__k">Putaran</span>
+      <span class="kpi__v" id="kpiDisconnects">0</span>
+      <span class="kpi__s">jumlah disconnect</span>
     </div>
   </section>
 
@@ -711,6 +718,7 @@ select.input {
     kpiOffline: document.getElementById("kpiOffline"),
     kpiPing: document.getElementById("kpiPing"),
     kpiFps: document.getElementById("kpiFps"),
+    kpiDisconnects: document.getElementById("kpiDisconnects"),
     toasts: document.getElementById("toasts")
   };
 
@@ -1050,7 +1058,7 @@ select.input {
         (icon ? '<img class="game-icon" src="' + esc(icon) + '" alt="" loading="lazy" onerror="this.remove();" />' : "") +
         '<span class="state p-state"><span class="dot"></span><span class="p-state-text">AKTIF</span></span>' +
       "</header>" +
-      '<div class="banner"><b>TERPUTUS</b><span class="p-reason">-</span></div>' +
+      '<div class="banner"><b>TERPUTUS</b><span class="p-reason">-</span><span class="p-hist"></span></div>' +
       '<div class="timer">' +
         '<span class="timer__label">TEMPOH SESI</span>' +
         '<span class="timer__value p-dur">--</span>' +
@@ -1096,6 +1104,12 @@ select.input {
     card.querySelector(".p-state-text").textContent = off ? "OFFLINE" : "AKTIF";
 
     card.querySelector(".p-reason").textContent = p.reason || "tidak diketahui";
+
+    var historyText = "Putaran: " + (Number(p.disconnects) || 0);
+    if (p.lastDisconnect && p.lastDisconnect !== p.reason) {
+      historyText += " - sebelum: " + p.lastDisconnect;
+    }
+    card.querySelector(".p-hist").textContent = historyText;
 
     var ping = Number(p.pingMs >= 0 ? p.pingMs : p.ping);
     var pingEl = card.querySelector(".p-ping");
@@ -1170,6 +1184,7 @@ select.input {
   function updateKpis(now) {
     var players = state.players;
     var online = 0, offline = 0, pingSum = 0, pingCount = 0, fpsSum = 0, fpsCount = 0, longest = 0, newest = 0;
+    var disconnects = 0;
 
     players.forEach(function (p) {
       if (isOffline(p, now)) offline++; else online++;
@@ -1180,6 +1195,7 @@ select.input {
       var e = elapsedSeconds(p, now);
       if (e > longest) longest = e;
       if ((p.updatedAt || 0) > newest) newest = p.updatedAt;
+      disconnects += Number(p.disconnects) || 0;
     });
 
     el.kpiTotal.textContent = players.length;
@@ -1190,6 +1206,7 @@ select.input {
     el.kpiOffline.textContent = offline;
     el.kpiPing.textContent = pingCount ? Math.round(pingSum / pingCount) + " ms" : "--";
     el.kpiFps.textContent = fpsCount ? Math.round(fpsSum / fpsCount) : "--";
+    el.kpiDisconnects.textContent = disconnects;
 
     var pills = el.statusPills.querySelectorAll(".pill");
     for (var i = 0; i < pills.length; i++) {

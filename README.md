@@ -1,12 +1,22 @@
 # AFK Monitor — Telemetry HUD
 
-**A tactical, installable dashboard for Roblox AFK sessions** — live session timers, ping/FPS telemetry, stat gains and instant offline detection, driven by a NextUI client built for Delta Executor on mobile.
+**A tactical, installable dashboard for Roblox AFK sessions** — live session timers, ping/FPS telemetry, stat gains, instant offline detection and a rich Discord telemetry feed, driven by a NextUI client built for Delta Executor on mobile.
 
 [![Live demo](https://img.shields.io/badge/live-https%3A%2F%2Fafk--monitor.pages.dev-B8FF3B?style=flat-square)](https://afk-monitor.pages.dev)
 [![Stack](https://img.shields.io/badge/Cloudflare_Pages-F38020?style=flat-square&logo=cloudflare)](https://pages.cloudflare.com)
 [![KV](https://img.shields.io/badge/Workers_KV-a855f7?style=flat-square)](https://developers.cloudflare.com/kv/)
 [![PWA](https://img.shields.io/badge/PWA-installable-38BDF8?style=flat-square)](https://afk-monitor.pages.dev)
-[![Version](https://img.shields.io/badge/client-v3.2-FFB020?style=flat-square)](#)
+[![Version](https://img.shields.io/badge/client-v3.3-FFB020?style=flat-square)](#)
+
+---
+
+## What v3.3 fixes
+
+| Symptom | Root cause | Fix |
+| --- | --- | --- |
+| Account disconnects after ~3 idle kicks | Anti-AFK fired on **every** `Idled` event, so the client spammed the idle button and looked like automation | **Cooldown gate** (default 60 s). Duplicate events inside the window are ignored, `mousemoverel` is gone, the counter only advances when the action really ran |
+| Dashboard shows OFFLINE with reason "tidak diketahui" | The client never sent a reason with the offline status | Every exit path now sends an explicit reason: real Roblox error text, "Keluar daripada permainan / Disconnect", "Dihentikan manual / UI ditutup" |
+| Reset does not sync to the dashboard | `durationSec = 0` was swallowed by a fallback to the stored value | Reset POSTs `durationSec: 0, duration: "0j 0m 0s", reset: true`; the API honours `0` and never replaces it with the old duration |
 
 ---
 
@@ -14,43 +24,41 @@
 
 ### Web — Tactical Bento Telemetry HUD
 
-Matte carbon surface, slate cards, 1px hairlines and four signal colours: **Signal Lime**, **Warning Amber**, **Alert Crimson**, **Telemetry Ice**. Numbers use a monospaced face so a column of metrics stays readable at a glance.
+Matte carbon surface, slate cards, 1px hairlines and four signal colours: **Signal Lime**, **Warning Amber**, **Alert Crimson**, **Telemetry Ice**.
 
 | Surface | Contents |
 | --- | --- |
-| **Bento KPI strip** | Jumlah akaun, Aktif, Offline, Purata ping, Purata FPS |
+| **Bento KPI strip** | Jumlah akaun, Aktif, Offline, Purata ping, Purata FPS, Putaran (disconnect count) |
 | **Toolbar** | Instant search, category filter (14 categories), status pills (Semua / Aktif / Offline), sort menu, live refresh countdown |
-| **Player card** | Roblox headshot + official game icon, category badge, live radar, monospaced metrics, inline SVG ping sparkline, leaderstats with green gain badges, **Buka Game** button, admin delete |
-| **Offline card** | Crimson disconnect banner with the client's own reason, timer frozen on the final duration, state pill flipped to OFFLINE |
+| **Player card** | Roblox headshot + official game icon, category badge, live radar, monospaced metrics, inline SVG ping sparkline, leaderstats with green gain badges, **Buka Game**, admin delete |
+| **Offline card** | Crimson disconnect banner with the reason plus the previous reason and the rotation count, timer frozen on the final duration, state pill OFFLINE |
 | **Extras** | 15s auto-refresh with countdown and pause, Web Audio alert beep, JSON + CSV export, PWA install, admin key in `localStorage` |
 
 ### In-game — NextUI client
 
-Five tabs, tuned for a phone screen:
-
 | Tab | Contents |
 | --- | --- |
-| **Utama** | Live telemetry paragraph, AFK timer, start/stop toggle, copy GameId, webhook test, 1-click rejoin, server hop |
-| **Automasi** | Anti-AFK (counter), auto clicker (+ delay, jitter), auto-rejoin on disconnect (+ delay), AFK session timer limit (0 = unlimited), chat mention alert |
-| **Prestasi** | Battery saver (3D off), FPS cap (10–60), low graphics booster, executor capability readout |
-| **Integrasi** | Discord webhook, report interval, auto-start, web dashboard toggle, endpoint URL, API secret |
-| **Tetapan** | Storage info, reset session, copy console log, close UI, config manager |
-
-The client falls back to a lightweight panel with anti-AFK only if `diser.me` cannot be reached.
+| **Utama** | Live telemetry, AFK timer, start/stop, reset (posts 0 seconds), webhook test with exact HTTP status, copy GameId, 1-click rejoin, server hop |
+| **Automasi** | Anti-AFK + cooldown slider, auto clicker (+ delay, jitter), auto-rejoin (+ delay, max attempts), hop-on-kick, session timer limit, chat mention alert |
+| **Prestasi** | Battery saver, battery report throttling, FPS cap, low graphics booster, per-game profile |
+| **Integrasi** | Discord webhook, ping id, live-edit toggle, five event filters, interval, auto-start, dashboard URL + API secret |
+| **Tetapan** | Storage info, daily summary, disconnect history, copy log, close UI, config manager |
 
 ---
 
 ## Key features
 
-- **Instant offline detection** — disconnect, kick, manual stop, session-limit reached and UI close all broadcast `status: "offline"` with a reason, so the board never shows a ghost account counting upwards.
-- **Frozen timers for offline accounts** — the dashboard stops the clock the moment an account goes offline and shows its final duration plus the disconnect reason.
-- **Real-time duration** — the client sends the session start time; the dashboard derives the counter, so it stays correct between reports.
-- **Stat gain tracking** — numeric leaderstats are snapshotted when the session starts and reported as deltas (`Coins: 1,200,000 (+48,000)`) in the UI, in Discord embeds and in the web payload.
-- **14 game categories** — detected from the universe id first, then title keywords, each with its own colour and filter entry.
-- **Rich Discord embeds** — game icon as thumbnail and author icon, headshot, clickable game link, six inline fields, a leaderstats code block with session gains, and GameId/PlaceId in the footer.
-- **Automation that helps on mobile** — anti-AFK, auto clicker, auto-rejoin, session limit, chat mention alerts, FPS cap, low graphics mode.
-- **Telemetry you can act on** — ping and FPS sparkline, high-ping and disconnect beeps.
-- **Installable PWA** — app shell, offline launch, home-screen icon, iOS/Android meta tags.
+- **Rate-limited anti-AFK** — one idle action per cooldown window, no cursor movement, counter and log per real trigger.
+- **Explicit offline reasons** — kick, disconnect, manual stop, UI close and session limit all arrive with a readable reason.
+- **Instant reset sync** — the dashboard counter drops to zero in the same second.
+- **Session timer limit** — auto-stop after X hours (0 = unlimited) plus a final summary.
+- **Smart auto-rejoin** — retry delay plus a maximum attempt count.
+- **Disconnect history** — the last 5 reasons with timestamps are stored on-device and the latest one is shown on the dashboard.
+- **Per-game profile** — optional separate settings per `game.PlaceId`.
+- **Battery throttling** — Battery Saver doubles the report interval (Anti-AFK is never throttled).
+- **1-tap server hop** — public servers are fetched from the Roblox Games API and the client hops to another one.
+- **Daily summary + watchdog** — per-day totals (time, anti-AFK, disconnects) and a Degraded flag after three failed reports in a row.
+- **Discord telemetry** — cached logos, dynamic colours per event, live message editing, critical ping, granular filters, 429 guard.
 
 ---
 
@@ -67,15 +75,11 @@ npx wrangler pages deploy --project-name afk-monitor --branch main
 
 Then in Roblox: paste `afk-monitor.lua` into your executor → **Integrasi** tab → paste the API secret → enable **Hantar ke Web Dashboard** → **Utama** tab → **Mula Laporan**.
 
-The first card lands within seconds.
-
 ---
 
 ## Full setup
 
-### 1. Cloudflare Pages project
-
-Create a Pages project (preset **None**, output directory `public`) and connect it to this repository, or deploy straight from the CLI:
+### 1. Pages project
 
 ```bash
 npm install
@@ -102,45 +106,9 @@ Bind it in `wrangler.jsonc` — the variable name **must** be `AFK_KV`:
 npx wrangler pages secret put API_SECRET --project-name afk-monitor
 ```
 
-Use a long random string (32+ characters). It is the only credential the client needs.
+### 4. Continuous deployment
 
-### 4. Verify
-
-```bash
-curl -s https://afk-monitor.pages.dev/api/status
-```
-
-```json
-{ "ok": true, "count": 0, "online": 0, "offline": 0, "serverTime": 1757390000000, "players": [] }
-```
-
-### 5. Continuous deployment (optional)
-
-`.github/workflows/deploy.yml` deploys on every push to `main`. Add these repository secrets:
-
-| Secret | Value |
-| --- | --- |
-| `CLOUDFLARE_API_TOKEN` | Cloudflare API token (Pages + Workers KV + Workers Scripts edit) |
-| `CLOUDFLARE_ACCOUNT_ID` | Account id from the Cloudflare dashboard |
-
----
-
-## Using the Roblox script
-
-1. Copy `afk-monitor.lua` into Delta Executor, Autoexecute, or any executor supporting `http_request` and `writefile`.
-2. **Integrasi** tab: keep the endpoint URL, paste the API secret, enable **Hantar ke Web Dashboard**, add a Discord webhook if you want embeds.
-3. **Utama** tab: **Mula Laporan** starts the session and the AFK timer. **Hantar Laporan Sekarang** pushes an update immediately.
-4. **Automasi** tab: turn on anti-AFK, auto clicker, auto-rejoin or a session time limit.
-5. **Prestasi** tab: on mobile, set an FPS cap and enable low graphics before leaving the game.
-
-The session start time is stored on-device, so re-running the script keeps the same streak; **Reset Sesi AFK** zeroes it.
-
-| Where | What is stored |
-| --- | --- |
-| NextUI config `default` | Flag values (auto-save / auto-load) |
-| `AFKMonitor/afk-monitor.json` | Own settings file on the executor filesystem |
-
-Secrets are never committed to the repository.
+`.github/workflows/deploy.yml` deploys on every push to `main` with the repository secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`.
 
 ---
 
@@ -148,102 +116,83 @@ Secrets are never committed to the repository.
 
 ### `POST /api/update`
 
-Header `x-api-key: <API_SECRET>` — required, otherwise `401`.
+Header `x-api-key: <API_SECRET>`. New in v3.3: `reset`, `lastDisconnect`, `disconnects`, `serverMaxPlayers`.
 
 ```json
 {
-  "player": "RyuDev",
-  "userId": 1234567,
-  "displayName": "RyuDev",
+  "player": "RyuDev", "userId": 1234567, "displayName": "RyuDev",
   "avatarUrl": "https://tr.rbxcdn.com/.../AvatarHeadshot/Png/noFilter",
   "gameIconUrl": "https://tr.rbxcdn.com/.../Image/Png/noFilter",
-  "status": "online",
-  "reason": "",
+  "status": "offline",
+  "reason": "Kick / disconnect: You have been kicked",
   "intervalMin": 10,
-  "game": "Blox Fruits",
-  "type": "Anime / RPG",
-  "duration": "1j 20m 05s",
-  "durationSec": 4805,
-  "startedAt": 1757385000,
-  "ping": 82,
-  "pingMs": 82,
-  "fps": 58,
-  "serverPlayers": 14,
-  "antiAfk": 6,
-  "autoClick": true,
-  "autoRejoin": false,
-  "stats": "Level: 2400\nFruits: 12400",
-  "statGains": "Level: 2400 (+12)\nFruits: 12400 (+1240)",
-  "placeId": 2753915549,
-  "gameId": 994732206
+  "game": "Blox Fruits", "type": "Anime / RPG",
+  "duration": "1j 20m 05s", "durationSec": 4805, "startedAt": 1757385000,
+  "ping": 82, "pingMs": 82, "fps": 58, "serverPlayers": 14, "serverMaxPlayers": 40,
+  "antiAfk": 6, "autoClick": true, "autoRejoin": true,
+  "stats": "Level: 2400", "statGains": "Level: 2400 (+12)",
+  "lastDisconnect": "Keluar daripada permainan / Disconnect (2026-12-09 22:14:03 UTC)",
+  "disconnects": 4,
+  "reset": false,
+  "placeId": 2753915549, "gameId": 994732206
 }
 ```
 
-Stores `player:<name>` with a 24 h TTL, keeps the last 10 `{ pingMs, fps, updatedAt }` history points, and stamps `endedAt` when `status` is `"offline"`. Image URLs are only accepted from Roblox CDNs.
+- `durationSec: 0` is honoured exactly — it is never replaced by the stored duration.
+- `reset: true` zeroes the record, closes it (`endedAt`) and stores the reason.
+- Identical payloads **skip the KV write** and answer with `"skipped": true`, which protects the 1,000 writes/day free-tier budget.
+- Image URLs are accepted only from Roblox CDNs.
 
 ### `GET /api/status`
 
-`Cache-Control: no-store`. Returns every tracked player, online accounts first, then by most recent report.
+`Cache-Control: no-store`. Online accounts first, then by most recent report. Adds a `disconnects` total.
 
 ### `DELETE /api/delete?player=<name>`
 
-Header `x-api-key: <API_SECRET>` — removes one account.
-
-| Code | Meaning |
-| --- | --- |
-| `200` | Stored / deleted |
-| `400` | Missing `player` field or invalid JSON body |
-| `401` | Missing or wrong API key |
-| `404` | Player not found (delete only) |
-| `500` | KV binding or secret missing |
+Header `x-api-key: <API_SECRET>`.
 
 ---
 
-## Project structure
+## Tuning guide
 
-```
-public/
-  index.html            Tactical Bento Telemetry HUD (vanilla HTML/CSS/JS)
-  manifest.webmanifest  PWA manifest
-  sw.js                 Service worker (app shell cache, /api never cached)
-  icons/                App icons (192, 512, maskable, apple-touch, favicon)
-functions/api/
-  update.js             POST /api/update   (x-api-key)
-  status.js             GET  /api/status
-  delete.js             DELETE /api/delete (x-api-key)
-afk-monitor.lua         Roblox client (NextUI + lightweight fallback)
-wrangler.jsonc          Pages config: output dir, KV binding
-.github/workflows/      Continuous deployment to Cloudflare Pages
-tools/seal-secret.mjs   Set GitHub Actions secrets (libsodium sealed box)
-```
+**`ANTI_AFK_COOLDOWN` (default 60 s).** The cooldown is the whole fix for the disconnects. Roblox raises `Idled` once per idle period, but an executor that reacts to every event can end up pressing the idle button many times per minute. Start at **60 s**; if your game still kicks, raise it to **120–180 s**. If you never get kicked, you can drop to **30 s**. It is a slider in **Automasi → Cooldown Anti-AFK**, so you can tune it live on the phone.
+
+**Report interval vs KV free tier.** Cloudflare KV allows **1,000 writes/day** on the free plan, and every report is one write. With a 10-minute interval one account writes ~144 times/day — fine. Two accounts at 10 minutes ≈ 288 writes/day. Three or more accounts need **15–30 minutes**, or enable **Battery Saver** (which doubles the interval automatically) and the API's duplicate-write skip. If you are near the limit, raise **Selang Laporan** and switch off reports you do not need.
+
+**Webhook live-edit mode.** Turn **Edit Mesej Status (Anti-Spam)** on when the channel gets noisy: the first periodic report posts a message and remembers its id, every later periodic report `PATCH@@es that same message, and critical events (disconnect, kick, daily summary) always post a new message so push notifications still fire. Leave it off if you want a full audit trail in the channel.
+
+**Ping warning.** The ping warning fires above **250 ms** with a 5-minute cooldown so a bad server does not flood the channel. Raise both thresholds for mobile data, or turn **Amaran Ping Tinggi** off.
+
+**Critical ping id.** The Discord ping id field accepts a raw user id (`123456789012345678`) or a role id (`<@&123456789012345678>`). It is attached **only** to critical alerts — disconnect, kick, watchdog degraded.
 
 ---
 
 ## Technical notes
 
-**Offline rule.** An account is offline when the client sent `status: "offline"` **or** when it has been silent for longer than `max(3, intervalMin × 1.5 + 1)` minutes. The API and the dashboard use the same formula, so the KPI counters and the cards always agree. Legacy clients that predate the `status` field are therefore detected by silence alone.
+**Offline rule.** An account is offline when the client sent `status: "offline"` or when it has been silent for more than `max(3, intervalMin × 1.5 + 1)` minutes. API and dashboard use the same formula.
 
-**Countdown anchor.** Online timers are derived from the session start time (or `durationSec + updatedAt` for older clients) and tick every second. Offline cards are frozen on their final duration and never tick again.
+**Countdown anchor.** Online timers come from the session start time (or `durationSec + updatedAt` for older clients) and tick every second. Offline cards are frozen on their final duration.
 
-**Indexing.** `/api/status` merges the `index:players` key with the KV key list. Cloudflare caches key lists at the edge for up to ~60 s, which would hide a brand-new account; the index is written with the record so cards appear immediately, and the list remains as a fallback for a lost index entry.
+**Indexing.** `/api/status` merges `index:players` with the KV key list, so new accounts appear immediately instead of waiting for the edge-cached list.
 
-**TTL and expiry.** Player records live for 24 h, so an account that stops reporting disappears on its own. The index carries the same TTL and prunes entries older than 24 h on every write.
+**Security.** The API secret is a Pages secret, never in the repo. Mutating endpoints require the `x-api-key` header. The dashboard admin key lives in the browser's `localStorage` only. Every rendered value is HTML-escaped and image URLs are restricted to Roblox CDNs.
 
-**Security.** The API secret is a Pages secret, never in the repo. `POST /api/update` and `DELETE /api/delete` require the `x-api-key` header; `GET /api/status` is public because it only returns display data. The dashboard's admin key lives in the browser's `localStorage` only. Every rendered value is HTML-escaped and image URLs are restricted to Roblox CDNs.
-
-**PWA.** The service worker precaches the app shell and serves it stale-while-revalidate; `/api/*` is always network-first and never cached, so live data can never be stale.
-
-**Audio.** The Web Audio beep needs a user gesture before the browser allows sound; the first click on the page unlocks it.
+**No anti-cheat bypass.** The client only keeps the avatar idle and reports telemetry. It does not hook, patch or evade any detection.
 
 ---
 
-## Roadmap
+## Testing checklist (Delta Android)
 
-- [ ] Durable Object per account for strictly ordered sessions
-- [ ] Discord slash command to pause/resume a session remotely
-- [ ] Historical PNG export for session length
-- [ ] Multi-account grouping by device or executor
-- [ ] Telegram channel in addition to Discord
+1. Paste the client, open **Integrasi**, paste the API secret, enable the dashboard toggle.
+2. **Utama → Mula Laporan**: the card appears in seconds and the counter ticks.
+3. **Utama → Reset Sesi**: the dashboard counter drops to 0 immediately and the card shows the reset reason.
+4. Leave the game idle for ~2 minutes: the anti-AFK counter rises by **1**, not by several (cooldown works).
+5. Get kicked / disconnect: the dashboard flips to OFFLINE within seconds, the banner shows the real Roblox message and the rotation counter increases.
+6. **Uji Webhook Discord**: the toast reports the exact HTTP status (`200` for a normal webhook, `204` when Discord answers without a body, the raw error code otherwise).
+7. Enable **Edit Mesej Status**: the first periodic report creates a message, the next one edits it (check the message timestamp), a disconnect always creates a new message.
+8. **Automasi → Server Hop**: the client joins another public server of the same game.
+9. Stop the session: the daily summary shows the total time, anti-AFK count and disconnects.
+10. Watchdog: block the network, wait for three reports → the UI shows **Degraded** and an amber embed is sent.
 
 ---
 

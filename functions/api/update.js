@@ -5,17 +5,18 @@
  * Body: {
  *   player, userId, avatarUrl, gameIconUrl, status, reason, intervalMin,
  *   game, type, duration, durationSec, ping, pingMs, fps, serverPlayers,
- *   antiAfk, autoClick, autoRejoin, stats, statGains, placeId, gameId
+ *   serverMaxPlayers, antiAfk, autoClick, autoRejoin, stats, statGains,
+ *   lastDisconnect, disconnects, reset, placeId, gameId
  * }
  *
- * status   : "online" | "offline". When "offline" the record is frozen and
- *            endedAt is stamped so the dashboard can stop every live timer.
- * reason   : why the client went offline (kick, disconnect, manual stop...).
- * durationSec: session length in seconds at the time of the report.
+ * status     : "online" | "offline". "offline" freezes the record and stamps endedAt.
+ * reason     : why the client went offline (kick, disconnect, manual stop...).
+ * durationSec: session length in seconds. 0 is a valid value (session reset) and is
+ *              NEVER replaced by a previously stored duration.
+ * reset      : true when the user pressed Reset - the record is zeroed and closed.
  *
- * Records live in KV under "player:<name>" with a 24h TTL. Every player is
- * also registered in "index:players" so a new card shows up immediately
- * instead of waiting for the edge-cached KV key list.
+ * Records live in KV under "player:<name>" with a 24h TTL, and every player is
+ * also registered in "index:players" so a new card shows up immediately.
  */
 
 const KV_PREFIX = "player:";
@@ -100,17 +101,32 @@ export async function onRequestPost(context) {
 
   const key = KV_PREFIX + player;
   const now = Date.now();
-
-  const status = payload.status === "offline" ? "offline" : "online";
-  const reason = cleanText(payload.reason, "", 160);
-  const durationSec = Math.max(0, Math.floor(toNumber(payload.durationSec, 0)));
-  const startedAt = toNumber(payload.startedAt, 0);
+  const isReset = payload.reset === true || payload.reset === "true";
 
   let previous = null;
   try {
     previous = await env.AFK_KV.get(key, "json");
   } catch (err) {
     previous = null;
+  }
+
+  const status = isReset ? "offline" : payload.status === "offline" ? "offline" : "online";
+  const reason = cleanText(payload.reason, "", 200);
+
+  /* durationSec 0 is meaningful (reset) - never fall back to the stored value. */
+  let durationSec = Math.max(0, Math.floor(toNumber(payload.durationSec, 0)));
+  let duration = cleanText(payload.duration, "0j 0m 0s", 32);
+  let startedAt = toNumber(payload.startedAt, 0);
+
+  if (isReset) {
+    durationSec = 0;
+    duration = "0j 0m 0s";
+    startedAt = 0;
+  } else if (payload.durationSec === undefined || payload.durationSec === null) {
+    /* Older clients do not send durationSec: keep whatever was stored. */
+    durationSec = previous && typeof previous.durationSec === "number" ? previous.durationSec : 0;
+    duration = previous && previous.duration ? previous.duration : duration;
+    startedAt = previous && previous.startedAt ? previous.startedAt : startedAt;
   }
 
   let history = [];
@@ -137,24 +153,51 @@ export async function onRequestPost(context) {
     intervalMin: Math.max(1, Math.floor(toNumber(payload.intervalMin, 10))),
     game: cleanText(payload.game, "Unknown game", 96),
     type: cleanText(payload.type, "Umum / Lain-lain", 48),
-    duration: cleanText(payload.duration, "0j 0m 0s", 32),
+    duration,
     durationSec,
     startedAt: startedAt > 0 ? Math.floor(startedAt) : 0,
     ping: pingMs,
     pingMs,
     fps,
     serverPlayers: toNumber(payload.serverPlayers, 0),
+    serverMaxPlayers: toNumber(payload.serverMaxPlayers, 0),
     antiAfk: toNumber(payload.antiAfk, 0),
     autoClick: Boolean(payload.autoClick),
     autoRejoin: Boolean(payload.autoRejoin),
     stats: cleanText(payload.stats, "", 400),
     statGains: cleanText(payload.statGains, "", 400),
+    lastDisconnect: cleanText(payload.lastDisconnect, "", 240),
+    disconnects: Math.max(0, Math.floor(toNumber(payload.disconnects, 0))),
+    reset: isReset,
     placeId: toNumber(payload.placeId, 0),
     gameId: toNumber(payload.gameId, 0),
     updatedAt: now,
     endedAt: status === "offline" ? now : 0,
     history,
   };
+
+  /* Jimpat write KV jika tiada apa-apa yang berubah (hemat 1,000 write/hari). */
+  if (previous && !isReset) {
+    const same =
+      previous.status === record.status &&
+      previous.reason === record.reason &&
+      previous.durationSec === record.durationSec &&
+      previous.pingMs === record.pingMs &&
+      previous.fps === record.fps &&
+      previous.antiAfk === record.antiAfk;
+    if (same) {
+      previous.updatedAt = now;
+      previous.history = history;
+      return json({
+        ok: true,
+        player,
+        status,
+        updatedAt: now,
+        skipped: true,
+        note: "Tiada perubahan - write KV dilangkau.",
+      });
+    }
+  }
 
   try {
     await env.AFK_KV.put(key, JSON.stringify(record), {
@@ -179,6 +222,7 @@ export async function onRequestPost(context) {
     ok: true,
     player,
     status,
+    reset: isReset,
     updatedAt: now,
     endedAt: record.endedAt,
     historySize: history.length,

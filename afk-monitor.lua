@@ -1,16 +1,17 @@
 --[[
-    AFK Monitor v3.2 - Roblox AFK Telemetry Client
+    AFK Monitor v3.3 - Roblox AFK Telemetry Client
     -------------------------------------------------------------------------
     NextUI edition, tuned for Delta Executor (Android / Autoexecute).
 
-    * 14-category game detector (GameId map + title keywords)
-    * Instant OFFLINE broadcast (disconnect, kick, manual stop, session limit)
-    * Stat gain tracker (leaderstats snapshot -> deltas)
-    * Avatar headshot + official game icon via thumbnails.roblox.com
-    * Automation: anti-AFK, auto clicker, auto rejoin, session timer limit
-    * Performance: battery saver, FPS cap, low graphics booster
-    * Integrations: Discord webhook (rich embeds) + Cloudflare dashboard
-    * Auto save / auto load through NextUI flags (no secrets in git)
+    v3.3 changes:
+      * Rate-limited anti-AFK (default 60s cooldown, no mousemoverel)
+      * Explicit offline reasons + instant sync (reset, disconnect, kick, UI close)
+      * 7 QoL modules: session limit, smart rejoin, disconnect history,
+        per-game profile, battery throttling, 1-tap server hop, daily summary
+      * Discord engine: cached logos, dynamic colours, live message edit mode,
+        critical ping, granular event filters, 429 guard, 1-tap status test
+
+    No anti-cheat bypass or detection evasion. Idle handling only.
 
     UI language: Bahasa Melayu
 ]]
@@ -37,6 +38,14 @@ local function copyText(text)
         return true
     end
     return false
+end
+
+local function nowSeconds()
+    return os.time()
+end
+
+local function todayKey()
+    return os.date("!%Y-%m-%d")
 end
 
 -- 1. Servis & executor globals --------------------------------------------
@@ -70,12 +79,16 @@ local State = {
     running = false,
     session = 0,
     antiAfkCount = 0,
+    lastAntiAfkAt = 0,
     clickCount = 0,
     reportCount = 0,
     webCount = 0,
+    failStreak = 0,
+    degraded = false,
     clickEnabled = false,
     clickSession = 0,
     autoRejoin = false,
+    rejoinAttempts = 0,
     batterySaver = false,
     lowGraphics = false,
     fpsCap = 30,
@@ -84,8 +97,11 @@ local State = {
     webLastAt = 0,
     avatarUrl = "",
     gameIconUrl = "",
+    serverMaxPlayers = 0,
     saving = false,
     mode = "none",
+    hopBusy = false,
+    lastPingWarnAt = 0,
 }
 
 local Settings = {
@@ -93,20 +109,38 @@ local Settings = {
     WebSecret = "",
     WebSync = false,
     WebhookURL = "",
+    WebhookLiveEdit = false,
+    WebhookPingId = "",
+    DlgPeriodic = true,
+    DlgStartStop = true,
+    DlgCritical = true,
+    DlgPingWarn = true,
+    DlgDailySummary = true,
     IntervalMin = 10,
+    AntiAfkCooldown = 60,
     AntiAFK = true,
     AutoClick = false,
     AutoClickDelay = 0.5,
     ClickJitter = true,
     AutoRejoin = false,
     RejoinDelay = 10,
+    RejoinMaxAttempts = 3,
+    HopOnKick = false,
+    PingThreshold = 250,
+    PingWarnCooldown = 300,
     SessionLimitMin = 0,
     ChatAlert = false,
     BatterySaver = false,
+    BatteryThrottle = true,
     LowGraphics = false,
     FpsCap = 30,
     AutoStart = false,
     SessionStartedAt = 0,
+    DisconnectHistory = {},
+    DailyStats = {},
+    Profiles = {},
+    PerGameProfile = false,
+    WebStatusMessageId = "",
 }
 
 local NextUIRef = nil
@@ -124,6 +158,7 @@ local UI = {
     setBattery = function() end,
     setLowGraphics = function() end,
     setRejoin = function() end,
+    setDegraded = function() end,
     isAlive = function()
         return UI.gui ~= nil and UI.gui.Parent ~= nil
     end,
@@ -160,6 +195,13 @@ local function sessionSeconds()
     local started = sessionStartedAt()
     if started <= 0 then return 0 end
     return math.max(0, os.time() - started)
+end
+
+-- Selang laporan effektif: Battery Saver menggandakan selang (hanya laporan, bukan Anti-AFK).
+local function effectiveInterval()
+    local base = math.max(1, math.floor(tonumber(Settings.IntervalMin) or 10))
+    if Settings.BatterySaver and Settings.BatteryThrottle then base = base * 2 end
+    return base
 end
 
 local function getPing()
@@ -205,10 +247,8 @@ local function httpGet(url)
         return httpRequest({ Url = url, Method = "GET" })
     end)
     if not ok or type(res) ~= "table" then return nil end
-
     local body = res.Body
     if type(body) ~= "string" then return nil end
-
     local okJson, decoded = pcall(function()
         return HttpService:JSONDecode(body)
     end)
@@ -216,7 +256,16 @@ local function httpGet(url)
     return decoded
 end
 
--- 5. Thumbnails (avatar + game icon) --------------------------------------
+-- 5. Thumbnails ------------------------------------------------------------
+-- Jumlah pemain maksimum untuk embed Discord (players/max).
+local function fetchMaxPlayers(universeId)
+    local url = "https://games.roblox.com/v1/games?universeIds=" .. tostring(universeId)
+    local data = httpGet(url)
+    if data and data.data and data.data[1] and tonumber(data.data[1].maxPlayers) then
+        return tonumber(data.data[1].maxPlayers)
+    end
+    return 0
+end
 local function fetchAvatarHeadshot(userId)
     local url = "https://thumbnails.roblox.com/v1/users/avatar-headshot?userIds=" .. tostring(userId)
         .. "&size=150x150&format=Png&isCircular=false"
@@ -239,20 +288,10 @@ end
 
 -- 6. Kategori permainan (14 kategori) -------------------------------------
 local CATEGORY_LIST = {
-    "Simulator / Grinding",
-    "Tycoon",
-    "Tower Defense",
-    "Anime / RPG",
-    "Farming / Fishing",
-    "Obby / Parkour",
-    "Roleplay / Sosial",
-    "PvP / Aksi",
-    "Horror / Survival",
-    "Racing / Kenderaan",
-    "Sukan / Sports",
-    "Sandbox / Building",
-    "Strategi / Board",
-    "Umum / Lain-lain",
+    "Simulator / Grinding", "Tycoon", "Tower Defense", "Anime / RPG",
+    "Farming / Fishing", "Obby / Parkour", "Roleplay / Sosial", "PvP / Aksi",
+    "Horror / Survival", "Racing / Kenderaan", "Sukan / Sports",
+    "Sandbox / Building", "Strategi / Board", "Umum / Lain-lain",
 }
 
 local GAME_ID_MAP = {
@@ -260,6 +299,7 @@ local GAME_ID_MAP = {
     [2753915549] = "Anime / RPG",
     [15379827123] = "Obby / Parkour",
     [8447773236] = "Simulator / Grinding",
+    [3317771774] = "Simulator / Grinding",
     [3317771874] = "Simulator / Grinding",
     [5750914919] = "Farming / Fishing",
     [4777817887] = "PvP / Aksi",
@@ -360,7 +400,6 @@ local function computeGains()
     local names = {}
     for name in pairs(current) do names[#names + 1] = name end
     table.sort(names)
-
     for _, name in ipairs(names) do
         local base = statSnapshot[name]
         local delta = 0
@@ -393,7 +432,119 @@ local function statsText()
     return table.concat(parts, "\n")
 end
 
--- 8. Simpan / muat tetapan ------------------------------------------------
+-- 8. Daily stats, disconnect history, per-game profile ---------------------
+-- saveSettings dikuditkan lebih awal supaya boleh dipanggil dari mana-mana bahagian.
+local saveSettings
+local function dailyEntry(key)
+    local stats = Settings.DailyStats
+    if type(stats) ~= "table" then
+        stats = {}
+        Settings.DailyStats = stats
+    end
+    local entry = stats[key]
+    if type(entry) ~= "table" then
+        entry = { seconds = 0, antiAfk = 0, disconnects = 0, sessions = 0 }
+        stats[key] = entry
+    end
+    entry.seconds = tonumber(entry.seconds) or 0
+    entry.antiAfk = tonumber(entry.antiAfk) or 0
+    entry.disconnects = tonumber(entry.disconnects) or 0
+    entry.sessions = tonumber(entry.sessions) or 0
+    return entry
+end
+
+local function addDailySeconds(seconds)
+    local entry = dailyEntry(todayKey())
+    entry.seconds = entry.seconds + math.max(0, math.floor(seconds or 0))
+end
+
+local function addDailyAntiAfk()
+    dailyEntry(todayKey()).antiAfk = dailyEntry(todayKey()).antiAfk + 1
+end
+
+local function addDailyDisconnect()
+    dailyEntry(todayKey()).disconnects = dailyEntry(todayKey()).disconnects + 1
+end
+
+local function dailySummaryText()
+    local entry = dailyEntry(todayKey())
+    return string.format(
+        "Tarikh: %s\nTempoh AFK: %s\nSesi: %d\nAnti-AFK: %d x\nDisconnect: %d",
+        todayKey(),
+        formatDuration(entry.seconds),
+        entry.sessions,
+        entry.antiAfk,
+        entry.disconnects
+    )
+end
+
+-- Last 5 disconnect reasons (reason + timestamp), stored on device.
+local function pushDisconnectHistory(reason)
+    local list = Settings.DisconnectHistory
+    if type(list) ~= "table" then
+        list = {}
+        Settings.DisconnectHistory = list
+    end
+    table.insert(list, 1, { reason = tostring(reason or "Tidak diketahui"), at = os.time() })
+    while #list > 5 do table.remove(list) end
+    saveSettings()
+end
+
+local function lastDisconnectReason()
+    local list = Settings.DisconnectHistory
+    if type(list) ~= "table" or #list == 0 then return "Tiada rekod disconnect." end
+    local first = list[1]
+    if type(first) ~= "table" then return "Tiada rekod disconnect." end
+    local stamp = ""
+    if tonumber(first.at) then
+        stamp = os.date("!%Y-%m-%d %H:%M:%S UTC", first.at)
+    end
+    return tostring(first.reason or "Tidak diketahui") .. (stamp ~= "" and (" (" .. stamp .. ")") or "")
+end
+
+-- Per-game profile: simpan tetapan berasingan untuk setiap PlaceId.
+local PROFILE_KEYS = {
+    "WebURL", "WebSecret", "WebhookURL", "WebhookLiveEdit", "WebhookPingId",
+    "DlgPeriodic", "DlgStartStop", "DlgCritical", "DlgPingWarn", "DlgDailySummary",
+    "IntervalMin", "AntiAfkCooldown", "AntiAFK", "AutoClick", "AutoClickDelay",
+    "ClickJitter", "AutoRejoin", "RejoinDelay", "RejoinMaxAttempts", "HopOnKick",
+    "PingThreshold", "PingWarnCooldown", "SessionLimitMin", "ChatAlert",
+    "BatterySaver", "BatteryThrottle", "LowGraphics", "FpsCap", "AutoStart",
+}
+
+local function applyGameProfile()
+    if not Settings.PerGameProfile then return end
+    local profiles = Settings.Profiles
+    if type(profiles) ~= "table" then
+        profiles = {}
+        Settings.Profiles = profiles
+    end
+    local profile = profiles[tostring(game.PlaceId)]
+    if type(profile) ~= "table" then return end
+    for _, key in ipairs(PROFILE_KEYS) do
+        if profile[key] ~= nil and type(profile[key]) == type(Settings[key]) then
+            Settings[key] = profile[key]
+        end
+    end
+    log("Profil permainan dimuat untuk PlaceId " .. tostring(game.PlaceId))
+end
+
+local function saveGameProfile()
+    if not Settings.PerGameProfile then return end
+    local profiles = Settings.Profiles
+    if type(profiles) ~= "table" then
+        profiles = {}
+        Settings.Profiles = profiles
+    end
+    local profile = {}
+    for _, key in ipairs(PROFILE_KEYS) do
+        profile[key] = Settings[key]
+    end
+    profiles[tostring(game.PlaceId)] = profile
+    Settings.Profiles = profiles
+end
+
+-- 9. Simpan / muat tetapan ------------------------------------------------
 local function saveOwnFile()
     if not writefile then return false end
     local ok = pcall(function()
@@ -419,7 +570,8 @@ local function loadOwnFile()
     return true
 end
 
-local function saveSettings()
+saveSettings = function()
+    saveGameProfile()
     if State.saving then return end
     saveOwnFile()
     if not NextUIRef then return end
@@ -432,7 +584,7 @@ local function saveSettings()
     end)
 end
 
--- 9. Payload telemetry ----------------------------------------------------
+-- 10. Payload telemetry ----------------------------------------------------
 local function buildTelemetry(status, reason)
     local ping = getPing()
     local gains = computeGains()
@@ -444,7 +596,7 @@ local function buildTelemetry(status, reason)
         gameIconUrl = State.gameIconUrl,
         status = status or "online",
         reason = reason or "",
-        intervalMin = Settings.IntervalMin,
+        intervalMin = effectiveInterval(),
         game = gameInfo.Name,
         type = gameInfo.Category,
         duration = formatDuration(sessionSeconds()),
@@ -454,18 +606,27 @@ local function buildTelemetry(status, reason)
         pingMs = ping,
         fps = getFps(),
         serverPlayers = serverPlayerCount(),
+        serverMaxPlayers = State.serverMaxPlayers,
         antiAfk = State.antiAfkCount,
         autoClick = State.clickEnabled,
         autoRejoin = State.autoRejoin,
         stats = statsText(),
         statGains = gainsText(),
+        lastDisconnect = lastDisconnectReason(),
+        disconnects = dailyEntry(todayKey()).disconnects,
         placeId = game.PlaceId,
         gameId = game.GameId,
     }
 end
 
--- 10. Discord embed -------------------------------------------------------
+-- 11. Discord engine -------------------------------------------------------
 local FENCE = string.char(96) .. string.char(96) .. string.char(96)
+
+local COLOR_ONLINE = 3066993      -- hijau
+local COLOR_UPDATE = 3447003      -- cyan
+local COLOR_WARN = 16755372       -- amber
+local COLOR_CRITICAL = 15158332   -- merah
+local COLOR_SUMMARY = 10066329    -- ungu
 
 local function validWebhook(url)
     if type(url) ~= "string" or url == "" then return false end
@@ -476,19 +637,53 @@ local function validWebhook(url)
     return true
 end
 
-local function sendEmbed(title, description, color, telemetry, silent)
-    if not validWebhook(Settings.WebhookURL) then
-        if not silent then UI.notify("warning", "Webhook tidak sah", "Masukkan URL Discord webhook yang betul.") end
-        return false
-    end
-    if not httpRequest then
-        if not silent then UI.notify("error", "Tidak disokong", "Executor ini tidak menyokong HTTP request.") end
-        return false
-    end
+local function parseWebhook(url)
+    local host, id, token = string.match(url or "", "^(https://.-)/api/webhooks/(%d+)/(%S+)")
+    if not host or not id or not token then return nil end
+    return { host = host, id = id, token = token, base = host .. "/api/webhooks/" .. id .. "/" .. token }
+end
 
+local function normalisePingId(value)
+    local text = String(value or ""):gsub("%s+", "")
+    if text == "" then return "" end
+    if string.sub(text, 1, 2) == "<@" then return text end
+    if string.match(text, "^%d+$") then return "<@" .. text .. ">" end
+    return ""
+end
+
+local function discordRequest(url, method, body, extraQuery)
+    if not httpRequest then return nil, "Tiada httpRequest dalam executor" end
+    local target = url
+    if extraQuery then target = url .. "?" .. extraQuery end
+    local ok, res = pcall(function()
+        return httpRequest({
+            Url = target,
+            Method = method or "POST",
+            Headers = { ["Content-Type"] = "application/json" },
+            Body = body,
+        })
+    end)
+    if not ok then return nil, tostring(res) end
+    if type(res) ~= "table" then return nil, "Respons bukan jadual" end
+    return {
+        code = tonumber(res.StatusCode) or tonumber(res.status),
+        body = res.Body or "",
+    }, nil
+end
+
+local function retryAfter(body)
+    local ok, decoded = pcall(function() return HttpService:JSONDecode(body or "") end)
+    if ok and type(decoded) == "table" and tonumber(decoded.retry_after) then
+        return tonumber(decoded.retry_after)
+    end
+    return nil
+end
+
+local function buildEmbed(title, description, color, telemetry, codeBlock)
     local t = telemetry or buildTelemetry("online", "")
     local icon = t.gameIconUrl ~= "" and t.gameIconUrl or nil
     local avatar = t.avatarUrl ~= "" and t.avatarUrl or nil
+    local players = tostring(t.serverPlayers or 0) .. "/" .. tostring(t.serverMaxPlayers or 0)
 
     local fields = {
         {
@@ -503,38 +698,34 @@ local function sendEmbed(title, description, color, telemetry, silent)
         },
         {
             name = "Sesi & Server",
-            value = "Tempoh: **" .. tostring(t.duration) .. "**\nServer: **" .. tostring(t.serverPlayers) .. "** pemain",
+            value = "Tempoh: **" .. tostring(t.duration) .. "**\nServer: **" .. players .. "**",
             inline = true,
         },
         {
-            name = "Ping & FPS",
-            value = "Ping: **" .. (t.pingMs >= 0 and tostring(t.pingMs) .. " ms" or "n/a") .. "**\nFPS: **" .. tostring(t.fps) .. "**",
+            name = "Prestasi",
+            value = "Ping: **" .. (t.pingMs >= 0 and tostring(t.pingMs) .. " ms" or "n/a")
+                .. "**\nFPS: **" .. tostring(t.fps) .. "**",
             inline = true,
         },
         {
             name = "Automasi",
-            value = "Anti-AFK: **" .. tostring(t.antiAfk) .. "x**\nClicker: **" .. (t.autoClick and "ON" or "OFF")
-                .. "**\nAuto-Rejoin: **" .. (t.autoRejoin and "ON" or "OFF") .. "**",
+            value = "Anti-AFK: **" .. tostring(t.antiAfk) .. "x**\nClicker: **" .. (t.autoClick and "ON" or "OFF") .. "**",
             inline = true,
         },
         {
-            name = "Sistem / Executor",
-            value = "Executor: **" .. executorName() .. "**\nPlaceId: **" .. tostring(t.placeId) .. "**",
+            name = "Sistem",
+            value = "Mod 3D: **" .. (State.batterySaver and "OFF" or "ON") .. "**\nExecutor: **" .. executorName() .. "**",
             inline = true,
         },
     }
 
-    local leaderstats = t.stats ~= "" and t.stats or "Tiada data leaderstats."
-    local gains = t.statGains ~= "" and t.statGains or "Tiada kenaikan."
-    local codeBlock = FENCE .. "lua\n" .. leaderstats .. "\n\n-- Gains sesi --\n" .. gains .. "\n" .. FENCE
-
-    local data = {
+    return {
         username = "AFK Monitor",
         embeds = {
             {
                 title = title,
                 description = description .. "\n\n" .. codeBlock,
-                color = color or 3066993,
+                color = color,
                 author = {
                     name = tostring(t.displayName or t.player) .. " (@" .. tostring(t.player) .. ")",
                     icon_url = icon or avatar,
@@ -543,42 +734,124 @@ local function sendEmbed(title, description, color, telemetry, silent)
                 thumbnail = icon and { url = icon } or nil,
                 fields = fields,
                 footer = {
-                    text = "GameId: " .. tostring(t.gameId) .. " | PlaceId: " .. tostring(t.placeId),
+                    text = "GameId: " .. tostring(t.gameId) .. " | PlaceId: " .. tostring(t.placeId)
+                        .. " | " .. os.date("!%Y-%m-%dT%H:%M:%SZ"),
                 },
                 timestamp = os.date("!%Y-%m-%dT%H:%M:%SZ"),
             },
         },
     }
-
-    local okEncode, body = pcall(function()
-        return HttpService:JSONEncode(data)
-    end)
-    if not okEncode then
-        log("Discord gagal: JSONEncode ralat: " .. tostring(body))
-        return false
-    end
-
-    local ok = pcall(function()
-        httpRequest({
-            Url = Settings.WebhookURL,
-            Method = "POST",
-            Headers = { ["Content-Type"] = "application/json" },
-            Body = body,
-        })
-    end)
-
-    if ok then
-        State.reportCount = State.reportCount + 1
-        log("Discord dihantar: " .. title)
-        return true
-    end
-
-    log("Discord gagal dihantar: " .. title)
-    if not silent then UI.notify("error", "Discord gagal", "Webhook tidak menjawab.") end
-    return false
 end
 
--- 11. Web dashboard --------------------------------------------------------
+local function statsCodeBlock(t)
+    local stats = t.stats ~= "" and t.stats or "Tiada data leaderstats."
+    local gains = t.statGains ~= "" and t.statGains or "Tiada kenaikan sesi."
+    return FENCE .. "lua\n" .. stats .. "\n\n-- Gains sesi --\n" .. gains .. "\n" .. FENCE
+end
+
+--[[
+    Hantar ke Discord.
+    event: "online" | "update" | "warn" | "critical" | "summary"
+    critical: hantar mesej BARU (jangan edit) supaya notifikasi push mencetuskan
+    liveEdit: guna PATCH pada mesej status terakhir (anti-spam)
+]]
+local function sendDiscord(event, title, description, telemetry, extra)
+    extra = extra or {}
+    if not validWebhook(Settings.WebhookURL) then
+        return false, "Webhook tidak sah"
+    end
+
+    local hook = parseWebhook(Settings.WebhookURL)
+    if not hook then
+        return false, "URL webhook tidak dapat dihuraikan"
+    end
+
+    local color = COLOR_UPDATE
+    if event == "online" then color = COLOR_ONLINE end
+    if event == "warn" then color = COLOR_WARN end
+    if event == "critical" then color = COLOR_CRITICAL end
+    if event == "summary" then color = COLOR_SUMMARY end
+
+    local t = telemetry or buildTelemetry("online", "")
+    local payload = buildEmbed(title, description, color, t, statsCodeBlock(t))
+
+    -- Ping kritikal sahaja.
+    if event == "critical" then
+        local ping = normalisePingId(Settings.WebhookPingId)
+        if ping ~= "" then payload.content = ping end
+    end
+
+    local okEncode, body = pcall(function()
+        return HttpService:JSONEncode(payload)
+    end)
+    if not okEncode then
+        return false, "JSONEncode gagal"
+    end
+
+    local liveEdit = Settings.WebhookLiveEdit and event == "update" and not extra.forceNew
+    local messageId = tonumber(Settings.WebStatusMessageId) or 0
+
+    if liveEdit and messageId > 0 then
+        local res, err = discordRequest(hook.base .. "/messages/" .. tostring(messageId), "PATCH", body, nil)
+        if res and res.code and res.code >= 200 and res.code < 300 then
+            State.reportCount = State.reportCount + 1
+            return true, "HTTP " .. tostring(res.code)
+        end
+        if res and res.code == 429 then
+            local wait = retryAfter(res.body) or 2
+            task.wait(math.min(5, wait))
+            local res2 = discordRequest(hook.base .. "/messages/" .. tostring(messageId), "PATCH", body, nil)
+            if res2 and res2.code and res2.code >= 200 and res2.code < 300 then
+                State.reportCount = State.reportCount + 1
+                return true, "HTTP " .. tostring(res2.code)
+            end
+            return false, "HTTP " .. tostring(res2 and res2.code or "?")
+        end
+        -- Mesej lama sudah dipadam? Fall back ke mesej baharu.
+        log("Live edit gagal, hantar mesej baharu.")
+    end
+
+    local query = (liveEdit and not extra.forceNew) and "wait=true" or nil
+    local res, err = discordRequest(hook.base, "POST", body, query)
+    if not res then
+        return false, err or "Tiada respons"
+    end
+    if res.code == 429 then
+        local wait = retryAfter(res.body) or 2
+        task.wait(math.min(5, wait))
+        local res2 = discordRequest(hook.base, "POST", body, query)
+        if not res2 then return false, "Tiada respons selepas 429" end
+        res = res2
+    end
+
+    if res.code and res.code >= 200 and res.code < 300 then
+        State.reportCount = State.reportCount + 1
+        if liveEdit and res.body and res.body ~= "" then
+            local okJson, decoded = pcall(function() return HttpService:JSONDecode(res.body) end)
+            if okJson and type(decoded) == "table" and decoded.id then
+                Settings.WebStatusMessageId = tostring(decoded.id)
+                saveSettings()
+            end
+        end
+        return true, "HTTP " .. tostring(res.code)
+    end
+
+    return false, "HTTP " .. tostring(res.code or "?")
+end
+
+-- Filter event Discord (togol granular).
+local function eventAllowed(event)
+    if event == "online" or event == "update" then
+        if event == "online" then return Settings.DlgStartStop end
+        return Settings.DlgPeriodic
+    end
+    if event == "critical" then return Settings.DlgCritical end
+    if event == "warn" then return Settings.DlgPingWarn end
+    if event == "summary" then return Settings.DlgDailySummary end
+    return true
+end
+
+-- 12. Web dashboard --------------------------------------------------------
 local function validWebUrl(url)
     if type(url) ~= "string" then return false end
     local cleaned = url:gsub("%s+", "")
@@ -597,40 +870,35 @@ local function webBase()
     return base
 end
 
-local function sendToWeb(status, reason, silent)
+local function sendToWeb(status, reason, silent, extra)
     local base = webBase()
     if not base then
         if not silent then UI.notify("warning", "URL kosong", "Isi URL dashboard dahulu.") end
-        return false
+        return false, "URL kosong"
     end
     if not httpRequest then
         if not silent then UI.notify("error", "Tidak disokong", "Executor ini tidak menyokong HTTP request.") end
-        return false
-    end
-    if Settings.WebSecret == "" and status ~= "offline" then
-        if not silent then UI.notify("warning", "API Secret kosong", "Tampal API_SECRET yang sama dengan pelayan.") end
-        return false
+        return false, "Tiada httpRequest"
     end
 
     local payload = buildTelemetry(status, reason)
+    if extra then
+        for key, value in pairs(extra) do payload[key] = value end
+    end
+
     local okEncode, body = pcall(function()
         return HttpService:JSONEncode(payload)
     end)
     if not okEncode then
         log("Web gagal: JSONEncode ralat: " .. tostring(body))
-        return false
+        return false, "JSONEncode gagal"
     end
 
+    local headers = { ["Content-Type"] = "application/json" }
+    if Settings.WebSecret ~= "" then headers["x-api-key"] = Settings.WebSecret end
+
     local ok, res = pcall(function()
-        return httpRequest({
-            Url = base .. "/api/update",
-            Method = "POST",
-            Headers = {
-                ["Content-Type"] = "application/json",
-                ["x-api-key"] = Settings.WebSecret,
-            },
-            Body = body,
-        })
+        return httpRequest({ Url = base .. "/api/update", Method = "POST", Headers = headers, Body = body })
     end)
 
     local code = nil
@@ -643,14 +911,14 @@ local function sendToWeb(status, reason, silent)
         State.webLast = "OK " .. os.date("%H:%M:%S")
         State.webLastAt = os.time()
         log("Web dihantar (" .. tostring(status) .. " #" .. State.webCount .. "): " .. player.Name)
-        return true
+        return true, "HTTP " .. tostring(code or "200")
     end
 
     local reasonText = ok and ("HTTP " .. tostring(code or "?")) or tostring(res)
     log("Web gagal: " .. reasonText)
     State.webLast = "Gagal: " .. reasonText
     if not silent then UI.notify("error", "Dashboard menolak", "Semak URL dan API_SECRET.") end
-    return false
+    return false, reasonText
 end
 
 local function testWebConnection()
@@ -681,9 +949,7 @@ local function testWebConnection()
 
     local count = "?"
     if type(res.Body) == "string" and res.Body ~= "" then
-        local okJson, decoded = pcall(function()
-            return HttpService:JSONDecode(res.Body)
-        end)
+        local okJson, decoded = pcall(function() return HttpService:JSONDecode(res.Body) end)
         if okJson and type(decoded) == "table" and decoded.count ~= nil then
             count = tostring(decoded.count)
         end
@@ -692,17 +958,48 @@ local function testWebConnection()
     UI.notify("success", "Sambungan OK", "Pelayan hidup. Pemain dipantau: " .. count .. ".")
 end
 
--- 12. Tindakan ------------------------------------------------------------
-local function reportAll(title, description, color, status, reason, silent)
+-- 13. T_actions ------------------------------------------------------------
+local function reportAll(event, title, description, status, reason, silent)
     local sent = false
-    if validWebhook(Settings.WebhookURL) then
-        sent = sendEmbed(title, description, color, buildTelemetry(status, reason), true) or sent
+    local lastError = ""
+
+    if eventAllowed(event) and validWebhook(Settings.WebhookURL) then
+        local ok, err = sendDiscord(event, title, description, buildTelemetry(status, reason), nil)
+        sent = ok or sent
+        if not ok then lastError = "Discord: " .. tostring(err) end
     end
+
     if Settings.WebSync or status == "offline" then
-        sent = sendToWeb(status, reason, true) or sent
+        local ok, err = sendToWeb(status, reason, true, nil)
+        sent = ok or sent
+        if not ok then lastError = (lastError ~= "" and (lastError .. " | ") or "") .. "Web: " .. tostring(err) end
     end
+
+    -- Watchdog: kira kegagalan berturut-turut.
+    if sent then
+        if State.failStreak > 0 then
+            State.failStreak = 0
+            if State.degraded then
+                State.degraded = false
+                UI.setDegraded(false)
+                UI.notify("success", "Normal semula", "Laporan berjaya dihantar semula.")
+            end
+        end
+    else
+        State.failStreak = State.failStreak + 1
+        if State.failStreak >= 3 and not State.degraded then
+            State.degraded = true
+            UI.setDegraded(true)
+            log("Watchdog: 3 laporan gagal berturut-turut - mod Degraded.")
+            if validWebhook(Settings.WebhookURL) then
+                sendDiscord("warn", "Watchdog Degraded", "Tiga laporan berturut-turut gagal. Semak webhook / dashboard / internet.", nil, nil)
+            end
+            UI.notify("warning", "Mod Degraded", "Tiga laporan gagal berturut-turut.")
+        end
+    end
+
     if not sent and not silent then
-        UI.notify("warning", "Tiada saluran", "Isi webhook Discord atau hidupkan Web Dashboard.")
+        UI.notify("warning", "Tiada saluran", lastError ~= "" and lastError or "Isi webhook Discord atau hidupkan Web Dashboard.")
     end
     return sent
 end
@@ -735,6 +1032,8 @@ local function sessionSummary()
         "Klik: " .. tostring(State.clickCount),
         "Laporan Discord: " .. tostring(State.reportCount),
         "Hantar Web: " .. tostring(State.webCount),
+        "Ringkasan harian: " .. dailySummaryText(),
+        "Disconnect terakhir: " .. lastDisconnectReason(),
         "GameId: " .. tostring(game.GameId),
         "PlaceId: " .. tostring(game.PlaceId),
     }, "\n")
@@ -753,18 +1052,28 @@ local function startReporting()
     State.session = State.session + 1
     State.reportCount = 0
     State.webCount = 0
+    State.failStreak = 0
     local session = State.session
 
-    log("Laporan bermula. Selang=" .. tostring(Settings.IntervalMin) .. "m")
+    dailyEntry(todayKey()).sessions = dailyEntry(todayKey()).sessions + 1
+
+    log("Laporan bermula. Selang=" .. tostring(effectiveInterval()) .. "m")
     UI.setRunning(true)
     UI.refresh()
-    reportAll("Sesi AFK Bermula", "Pemantauan aktif. Laporan setiap " .. tostring(Settings.IntervalMin) .. " minit.", 3066993, "online", "")
+    reportAll("online", "Sesi AFK Bermula", "Pemantauan aktif. Laporan setiap " .. tostring(effectiveInterval()) .. " minit.", "online", "")
 
     task.spawn(function()
         while State.running and State.session == session and UI.isAlive() do
-            task.wait(Settings.IntervalMin * 60)
+            task.wait(effectiveInterval() * 60)
             if State.running and State.session == session and UI.isAlive() then
-                reportAll("Laporan Status AFK", "Akaun masih aktif dalam permainan.", 3447003, "online", "")
+                local ping = getPing()
+                if ping > (tonumber(Settings.PingThreshold) or 250)
+                    and (os.time() - State.lastPingWarnAt) >= (tonumber(Settings.PingWarnCooldown) or 300) then
+                    State.lastPingWarnAt = os.time()
+                    reportAll("warn", "Ping Tinggi", "Ping " .. tostring(ping) .. " ms melepasi ambang.", "online", "")
+                else
+                    reportAll("update", "Laporan Status AFK", "Akaun masih aktif dalam permainan.", "online", "")
+                end
                 UI.refresh()
             end
         end
@@ -775,7 +1084,7 @@ local function startReporting()
             task.wait(Settings.SessionLimitMin * 60)
             if State.running and State.session == session then
                 log("Had masa sesi tercapai.")
-                reportAll("Had Sesi Dicapai", "Sesi AFK dihentikan secara automatik selepas had masa.", 16753920, "offline", "Had masa sesi tamat")
+                reportAll("summary", "Had Sesi Dicapai", dailySummaryText(), "offline", "Had masa sesi tamat")
                 stopReporting(true)
                 UI.notify("warning", "Had sesi tamat", "Laporan dihentikan selepas " .. tostring(Settings.SessionLimitMin) .. " jam.")
             end
@@ -783,15 +1092,16 @@ local function startReporting()
     end
 end
 
-stopReporting = function(silent)
+stopReporting = function(silent, reason)
     if not State.running then return end
     log("Laporan dihentikan.")
     State.running = false
     State.session = State.session + 1
+    addDailySeconds(sessionSeconds())
     UI.setRunning(false)
     UI.refresh()
     if not silent then
-        reportAll("Sesi AFK Berhenti", "Pemantauan telah dihentikan.", 15158332, "offline", "Dihentikan secara manual")
+        reportAll("online", "Sesi AFK Berhenti", "Pemantauan dihentikan.\n\n" .. dailySummaryText(), "offline", reason or "Dihentikan manual / UI ditutup")
     end
 end
 
@@ -799,10 +1109,11 @@ local function toggleReporting(value)
     if value then
         startReporting()
     else
-        stopReporting(false)
+        stopReporting(false, "Dihentikan manual / UI ditutup")
     end
 end
 
+-- Reset: hantar durationSec = 0 serta-merta supaya dashboard set semula.
 local function resetSession()
     stopReporting(true)
     Settings.SessionStartedAt = 0
@@ -810,7 +1121,9 @@ local function resetSession()
     statGains = {}
     saveSettings()
     UI.refresh()
-    UI.notify("success", "Sesi direset", "Pemasa AFK kembali ke 0.")
+    local ok = sendToWeb("offline", "Reset sesi", true, { durationSec = 0, duration = "0j 0m 0s", reset = true })
+    UI.notify(ok and "success" or "warning", "Sesi direset", ok and "Dashboard dikemas kini serta-merta." or "Dashboard tidak dijawab, akan cuba lagi.")
+    UI.refresh()
 end
 
 local function setAntiAfk(value)
@@ -863,15 +1176,60 @@ local function setAutoRejoin(value)
     UI.refresh()
 end
 
-local function rejoinServer(delay)
-    local wait = math.max(0, tonumber(delay) or Settings.RejoinDelay or 0)
+-- Rejoin pintar: cuba sehingga N kali dengan kelewatan.
+local function smartRejoin(reason)
+    local maxAttempts = math.max(1, math.floor(tonumber(Settings.RejoinMaxAttempts) or 3))
+    local delay = math.max(0, math.floor(tonumber(Settings.RejoinDelay) or 10))
+    State.rejoinAttempts = 0
+
     task.spawn(function()
-        if wait > 0 then task.wait(wait) end
-        log("Rejoin server melalui TeleportService.")
-        pcall(function()
-            TeleportService:Teleport(game.PlaceId, player)
-        end)
+        while State.rejoinAttempts < maxAttempts do
+            State.rejoinAttempts = State.rejoinAttempts + 1
+            task.wait(delay)
+            log("Auto-rejoin cuba " .. State.rejoinAttempts .. "/" .. maxAttempts .. " (" .. tostring(reason) .. ")")
+            local ok = pcall(function()
+                TeleportService:Teleport(game.PlaceId, player)
+            end)
+            if not ok then
+                log("Auto-rejoin gagal: Teleport gagal.")
+            end
+            task.wait(math.max(5, delay))
+        end
+        log("Auto-rejoin tamat selepas " .. maxAttempts .. " cubaan.")
     end)
+end
+
+-- Server hop: cari server awam lain melalui Games API.
+local function serverHop(manual)
+    if State.hopBusy then return end
+    State.hopBusy = true
+    local url = "https://games.roblox.com/v1/games/" .. tostring(game.PlaceId) .. "/servers/Public?sortOrder=Asc&limit=25"
+    local data = httpGet(url)
+    local servers = data and data.data or nil
+    if type(servers) ~= "table" or #servers == 0 then
+        State.hopBusy = false
+        UI.notify("warning", "Tiada server", "Tidak dapat senarai server awam untuk game ini.")
+        return
+    end
+
+    local target = servers[math.random(1, #servers)]
+    for _, server in ipairs(servers) do
+        if server.id ~= tostring(game.JobId) then
+            target = server
+            break
+        end
+    end
+
+    local ok = pcall(function()
+        TeleportService:Teleport(game.PlaceId, player, { JoinDataSource = target.id })
+    end)
+    State.hopBusy = false
+
+    if ok then
+        UI.notify("success", "Server hop", "Bergeser ke server " .. tostring(target.id) .. ".")
+    else
+        UI.notify("warning", "Hop gagal", "Teleport ke server lain tidak berjaya.")
+    end
 end
 
 local function setBattery(value)
@@ -881,6 +1239,7 @@ local function setBattery(value)
         RunService:Set3dRenderingEnabled(not State.batterySaver)
     end)
     saveSettings()
+    UI.refresh()
 end
 
 local function setFpsCap(value)
@@ -921,7 +1280,7 @@ local function statusLines()
     end
     local gains = gainsText()
     return string.format(
-        "Permainan: %s\nKategori: %s\nPing: %s ms\nFPS: %s\nPemasa: %s\nStat Gains: %s\nAnti-AFK: %d x\nAuto Click: %s (%d klik)\nAuto Rejoin: %s\nServer: %d pemain\nDiscord: %s\nDashboard: %s (%d hantar)",
+        "Permainan: %s\nKategori: %s\nPing: %s ms\nFPS: %s\nPemasa: %s\nStat Gains: %s\nAnti-AFK: %d x (cooldown %ds)\nAuto Click: %s (%d klik)\nAuto Rejoin: %s\nSelang laporan: %d min\nServer: %d pemain\nDiscord: %s\nDashboard: %s (%d hantar)\nRingkasan hari: %s\nDisconnect terakhir: %s",
         gameInfo.Name,
         gameInfo.Category,
         tostring(getPing()),
@@ -929,17 +1288,21 @@ local function statusLines()
         formatDuration(sessionSeconds()),
         gains ~= "" and gains or "Tiada",
         State.antiAfkCount,
+        math.max(0, math.floor(tonumber(Settings.AntiAfkCooldown) or 60)),
         State.clickEnabled and (tostring(Settings.AutoClickDelay) .. "s") or "Mati",
         State.clickCount,
-        State.autoRejoin and ("ON (" .. tostring(Settings.RejoinDelay) .. "s)") or "Mati",
+        State.autoRejoin and ("ON (" .. tostring(Settings.RejoinDelay) .. "s, " .. tostring(Settings.RejoinMaxAttempts) .. " cubaan)") or "Mati",
+        effectiveInterval(),
         serverPlayerCount(),
         validWebhook(Settings.WebhookURL) and "Sedia" or "Belum diisi",
         webState,
-        State.webCount
+        State.webCount,
+        dailySummaryText(),
+        lastDisconnectReason()
     )
 end
 
--- 13. UI -------------------------------------------------------------------
+-- 14. UI -------------------------------------------------------------------
 local function parentGui(gui)
     local parent
     if gethui then
@@ -973,10 +1336,10 @@ local function buildNextUI()
 
     local okWin, Window = pcall(function()
         return NextUI:CreateWindow({
-            Title = "AFK Monitor v3.2",
+            Title = "AFK Monitor v3.3",
             SubTitle = gameInfo.Name .. " - " .. gameInfo.Category,
             Theme = "Onyx",
-            Size = Vector2.new(760, 520),
+            Size = Vector2.new(780, 540),
             MobileButton = true,
         })
     end)
@@ -985,10 +1348,10 @@ local function buildNextUI()
         log("Theme Onyx gagal, cuba Dark.")
         okWin, Window = pcall(function()
             return NextUI:CreateWindow({
-                Title = "AFK Monitor v3.2",
+                Title = "AFK Monitor v3.3",
                 SubTitle = gameInfo.Name,
                 Theme = "Dark",
-                Size = Vector2.new(760, 520),
+                Size = Vector2.new(780, 540),
                 MobileButton = true,
             })
         end)
@@ -1025,6 +1388,7 @@ local function buildNextUI()
 
     local timerPara = LiveSec:AddParagraph({ Title = "Pemasa AFK", Content = formatDuration(sessionSeconds()) })
     local livePara = LiveSec:AddParagraph({ Title = "Telemetry", Content = "Memuat..." })
+    local healthPara = LiveSec:AddParagraph({ Title = "Kesihatan Laporan", Content = "OK" })
 
     local reportToggle = LiveSec:AddToggle({
         Title = "Mula Laporan",
@@ -1039,9 +1403,28 @@ local function buildNextUI()
         Title = "Hantar Laporan Sekarang",
         Description = "Hantar satu kemas kini tanpa menunggu selang",
         Callback = function()
-            if reportAll("Laporan Manual", "Laporan dihantar secara manual.", 3447003, "online", "") then
+            if reportAll("update", "Laporan Manual", "Laporan dihantar secara manual.", "online", "") then
                 UI.notify("success", "Berjaya", "Laporan dihantar.")
                 UI.refresh()
+            end
+        end,
+    })
+
+    LiveSec:AddButton({
+        Title = "Reset Sesi (Kirim 0 Seconds)",
+        Description = "Hentikan, set pemasa ke 0 dan kemas kini dashboard serta-merta",
+        Callback = function() resetSession() end,
+    })
+
+    LiveSec:AddButton({
+        Title = "Uji Webhook Discord",
+        Description = "Hantar embed contoh dan tunjuk kod HTTP sebenar",
+        Callback = function()
+            local ok, err = sendDiscord("update", "Ujian Webhook", "AFK Monitor v3.3 sedia!", buildTelemetry("online", ""), { forceNew = true })
+            if ok then
+                UI.notify("success", "Webhook OK", "HTTP " .. tostring(err))
+            else
+                UI.notify("error", "Webhook gagal", tostring(err))
             end
         end,
     })
@@ -1059,48 +1442,51 @@ local function buildNextUI()
         end,
     })
 
-    LiveSec:AddButton({
-        Title = "Uji Webhook",
-        Description = "Hantar mesej ujian ke Discord",
-        Callback = function()
-            if sendEmbed("Ujian Webhook", "AFK Monitor v3.2 sedia!", 5793266, buildTelemetry("online", ""), false) then
-                UI.notify("success", "Berjaya", "Mesej ujian dihantar.")
-            end
-        end,
-    })
-
     local JoinSec = HomeTab:AddSection({ Title = "Server", Icon = "server", Side = "Full" })
 
     JoinSec:AddButton({
         Title = "1-Klik Rejoin Server",
         Description = "Sambung semula ke server yang sama sekarang",
         Callback = function()
-            rejoinServer(0)
-            UI.notify("success", "Rejoin", "Menyambung semula ke server yang sama...")
+            local ok = pcall(function() TeleportService:Teleport(game.PlaceId, player) end)
+            UI.notify(ok and "success" or "warning", "Rejoin", ok and "Menyambung semula..." or "Teleport gagal.")
         end,
     })
 
     JoinSec:AddButton({
         Title = "Server Hop",
-        Description = "Pindah ke server lain untuk refresh sumber",
-        Callback = function()
-            rejoinServer(0)
-            UI.notify("success", "Server Hop", "Mencari server lain...")
-        end,
+        Description = "Cari server awam lain dan bergeser ke sana",
+        Callback = function() serverHop(true) end,
     })
 
     -- Tab Automasi --------------------------------------------------------
     local AutoTab = Window:AddTab({ Title = "Automasi", Icon = "zap" })
     local AutoLeft = AutoTab:AddSection({ Title = "Anti-AFK & Clicker", Icon = "shield", Side = "Left" })
-    local AutoRight = AutoTab:AddSection({ Title = "Sesi & Notifikasi", Icon = "clock", Side = "Right" })
+    local AutoRight = AutoTab:AddSection({ Title = "Sesi & Rejoin", Icon = "clock", Side = "Right" })
 
     local antiToggle = AutoLeft:AddToggle({
         Title = "Anti-AFK",
-        Description = "Elak kick selepas idle (player.Idled + VirtualUser)",
+        Description = "Lindungi daripada kick idle (Idled + VirtualUser)",
         Style = "Switch",
         Default = Settings.AntiAFK,
         Flag = "afk_antiafk",
         Callback = function(value) setAntiAfk(value) end,
+    })
+
+    AutoLeft:AddSlider({
+        Title = "Cooldown Anti-AFK",
+        Description = "Jarak minimum antara dua trigger (detik)",
+        Min = 0,
+        Max = 300,
+        Default = Settings.AntiAfkCooldown,
+        Increment = 5,
+        Suffix = " s",
+        Flag = "afk_afkcooldown",
+        Callback = function(value)
+            Settings.AntiAfkCooldown = math.floor(value)
+            saveSettings()
+            UI.refresh()
+        end,
     })
 
     local clickToggle = AutoLeft:AddToggle({
@@ -1142,7 +1528,7 @@ local function buildNextUI()
 
     local rejoinToggle = AutoRight:AddToggle({
         Title = "Auto-Rejoin When Disconnected",
-        Description = "Sambung semula automatik bila terputus (TeleportService)",
+        Description = "Cuba sambung semula selepas kick / disconnect",
         Style = "Switch",
         Default = Settings.AutoRejoin,
         Flag = "afk_autorejoin",
@@ -1151,7 +1537,7 @@ local function buildNextUI()
 
     AutoRight:AddSlider({
         Title = "Kelewatan Rejoin",
-        Description = "Berapa lama sebelum sambung semula (detik)",
+        Description = "Berapa lama antara cubaan (detik)",
         Min = 0,
         Max = 120,
         Default = Settings.RejoinDelay,
@@ -1166,8 +1552,36 @@ local function buildNextUI()
     })
 
     AutoRight:AddSlider({
+        Title = "Maksimum Cubaan Rejoin",
+        Description = "Berapa kali cuba sebelum berhenti",
+        Min = 1,
+        Max = 10,
+        Default = Settings.RejoinMaxAttempts,
+        Increment = 1,
+        Suffix = " x",
+        Flag = "afk_rejoinmax",
+        Callback = function(value)
+            Settings.RejoinMaxAttempts = math.floor(value)
+            saveSettings()
+            UI.refresh()
+        end,
+    })
+
+    AutoRight:AddToggle({
+        Title = "Hop Server-automatic bila Kick",
+        Description = "Bergeser ke server lain secara automatik selepas kick",
+        Style = "Switch",
+        Default = Settings.HopOnKick,
+        Flag = "afk_hopkick",
+        Callback = function(value)
+            Settings.HopOnKick = value and true or false
+            saveSettings()
+        end,
+    })
+
+    AutoRight:AddSlider({
         Title = "Had Masa Sesi AFK",
-        Description = "0 = tanpa had, 1-24 jam. Auto henti + hantar ringkasan akhir",
+        Description = "0 = tanpa had, 1-24 jam",
         Min = 0,
         Max = 24,
         Default = Settings.SessionLimitMin,
@@ -1183,7 +1597,7 @@ local function buildNextUI()
 
     AutoRight:AddToggle({
         Title = "Amaran Chat Mention",
-        Description = "Notify Discord bila ada player menyebut Username/DisplayName awak",
+        Description = "Notify Discord bila ada player menyebut awak",
         Style = "Switch",
         Default = Settings.ChatAlert,
         Flag = "afk_chatalert",
@@ -1207,9 +1621,22 @@ local function buildNextUI()
         Callback = function(value) setBattery(value) end,
     })
 
+    PerfLeft:AddToggle({
+        Title = "Lajur Laporan Battery Saver",
+        Description = "Gandakan selang laporan apabila 3D off",
+        Style = "Switch",
+        Default = Settings.BatteryThrottle,
+        Flag = "afk_batthrottle",
+        Callback = function(value)
+            Settings.BatteryThrottle = value and true or false
+            saveSettings()
+            UI.refresh()
+        end,
+    })
+
     PerfLeft:AddSlider({
         Title = "FPS Cap",
-        Description = "Had FPS 10-60 (setfpscap) untuk jimat bateri mobile",
+        Description = "Had FPS 10-60 (setfpscap)",
         Min = 10,
         Max = 60,
         Default = Settings.FpsCap,
@@ -1228,12 +1655,28 @@ local function buildNextUI()
         Callback = function(value) setLowGraphics(value) end,
     })
 
+    PerfRight:AddToggle({
+        Title = "Profil Seragamikut Game",
+        Description = "Simpan tetapan berasingan untuk setiap game",
+        Style = "Switch",
+        Default = Settings.PerGameProfile,
+        Flag = "afk_pergame",
+        Callback = function(value)
+            Settings.PerGameProfile = value and true or false
+            if Settings.PerGameProfile then
+                saveGameProfile()
+                UI.notify("success", "Profil diaktifkan", "Tetapan dikunci untuk game ini.")
+            end
+            saveSettings()
+            UI.refresh()
+        end,
+    })
+
     PerfRight:AddParagraph({
         Title = "Status Executor",
         Content = "Executor: " .. executorName()
             .. "\nHTTP: " .. (httpRequest and "Ya" or "Tidak")
             .. "\nFile: " .. (writefile and "Ya" or "Tidak")
-            .. "\nClipboard: " .. (setclipboard and "Ya" or "Tidak")
             .. "\nKategori: " .. gameInfo.Category,
     })
 
@@ -1284,7 +1727,7 @@ local function buildNextUI()
 
     WebSec:AddSlider({
         Title = "Selang Laporan",
-        Description = "Digunakan oleh Discord dan Web Dashboard",
+        Description = "Asas (dikali dua semasa Battery Saver)",
         Min = 1,
         Max = 60,
         Default = Settings.IntervalMin,
@@ -1302,9 +1745,12 @@ local function buildNextUI()
         Title = "Hantar ke Web Sekarang",
         Description = "Hantar satu kemas kini tanpa menunggu selang",
         Callback = function()
-            if sendToWeb("online", "", false) then
-                UI.notify("success", "Berjaya", "Status dihantar ke Web Dashboard.")
+            local ok, err = sendToWeb("online", "", false, nil)
+            if ok then
+                UI.notify("success", "Berjaya", "Status dihantar. " .. tostring(err))
                 UI.refresh()
+            else
+                UI.notify("error", "Gagal", tostring(err))
             end
         end,
     })
@@ -1312,9 +1758,7 @@ local function buildNextUI()
     WebSec:AddButton({
         Title = "Uji Sambungan Web",
         Description = "Baca /api/status untuk pastikan URL betul",
-        Callback = function()
-            testWebConnection()
-        end,
+        Callback = function() testWebConnection() end,
     })
 
     local webInfo = WebSec:AddParagraph({ Title = "Status Hantar", Content = "Belum dihantar." })
@@ -1333,6 +1777,92 @@ local function buildNextUI()
         end,
     })
 
+    DiscSec:AddTextbox({
+        Title = "Discord Ping ID (Kritikal)",
+        Description = "User ID atau Role ID untuk amaran kritikal sahaja",
+        Placeholder = "123456789012345678",
+        Default = Settings.WebhookPingId,
+        Finished = false,
+        Flag = "afk_webhookping",
+        Callback = function(text)
+            Settings.WebhookPingId = (text or ""):gsub("%s+", "")
+            saveSettings()
+        end,
+    })
+
+    DiscSec:AddToggle({
+        Title = "Edit Mesej Status (Anti-Spam)",
+        Description = "Kemas kini mesej terakhir guna PATCH, bukan mesej baru",
+        Style = "Switch",
+        Default = Settings.WebhookLiveEdit,
+        Flag = "afk_liveedit",
+        Callback = function(value)
+            Settings.WebhookLiveEdit = value and true or false
+            if not Settings.WebhookLiveEdit then Settings.WebStatusMessageId = "" end
+            saveSettings()
+        end,
+    })
+
+    DiscSec:AddToggle({
+        Title = "Laporan Berkala",
+        Description = "Status periodik ke Discord",
+        Style = "Switch",
+        Default = Settings.DlgPeriodic,
+        Flag = "afk_dlgperiodic",
+        Callback = function(value)
+            Settings.DlgPeriodic = value and true or false
+            saveSettings()
+        end,
+    })
+
+    DiscSec:AddToggle({
+        Title = "Mula / Henti",
+        Description = "Notifikasi mula dan henti sesi",
+        Style = "Switch",
+        Default = Settings.DlgStartStop,
+        Flag = "afk_dlgstartstop",
+        Callback = function(value)
+            Settings.DlgStartStop = value and true or false
+            saveSettings()
+        end,
+    })
+
+    DiscSec:AddToggle({
+        Title = "Disconnect / Kick",
+        Description = "Amaran kritikal (boleh ping)",
+        Style = "Switch",
+        Default = Settings.DlgCritical,
+        Flag = "afk_dlgcritical",
+        Callback = function(value)
+            Settings.DlgCritical = value and true or false
+            saveSettings()
+        end,
+    })
+
+    DiscSec:AddToggle({
+        Title = "Amaran Ping Tinggi",
+        Description = "Ping melebihi ambang (ada cooldown)",
+        Style = "Switch",
+        Default = Settings.DlgPingWarn,
+        Flag = "afk_dlgping",
+        Callback = function(value)
+            Settings.DlgPingWarn = value and true or false
+            saveSettings()
+        end,
+    })
+
+    DiscSec:AddToggle({
+        Title = "Ringkasan Harian",
+        Description = "Ringkasan harian dihantar semasa berhenti",
+        Style = "Switch",
+        Default = Settings.DlgDailySummary,
+        Flag = "afk_dlgdaily",
+        Callback = function(value)
+            Settings.DlgDailySummary = value and true or false
+            saveSettings()
+        end,
+    })
+
     DiscSec:AddToggle({
         Title = "Auto-Mula",
         Description = "Mulakan laporan bila skrip dimuatkan",
@@ -1342,16 +1872,6 @@ local function buildNextUI()
         Callback = function(value)
             Settings.AutoStart = value and true or false
             saveSettings()
-        end,
-    })
-
-    DiscSec:AddButton({
-        Title = "Uji Webhook Discord",
-        Description = "Hantar embed ujian dengan telemetry penuh",
-        Callback = function()
-            if sendEmbed("Ujian Webhook", "AFK Monitor v3.2 sedia!", 5793266, buildTelemetry("online", ""), false) then
-                UI.notify("success", "Berjaya", "Embed ujian dihantar.")
-            end
         end,
     })
 
@@ -1378,10 +1898,14 @@ local function buildNextUI()
             .. CONFIG_DIR .. "/afk-monitor.json.\nTiada rahsia disimpan dalam repo GitHub.",
     })
 
-    SetSec:AddButton({
-        Title = "Reset Sesi AFK",
-        Description = "Hentikan laporan dan set pemasa ke 0",
-        Callback = function() resetSession() end,
+    SetSec:AddParagraph({
+        Title = "Ringkasan Harian",
+        Content = dailySummaryText(),
+    })
+
+    SetSec:AddParagraph({
+        Title = "Sejarah Disconnect",
+        Content = lastDisconnectReason(),
     })
 
     SetSec:AddButton({
@@ -1399,9 +1923,9 @@ local function buildNextUI()
 
     SetSec:AddButton({
         Title = "Tutup UI (Henti Semua)",
-        Description = "Hentikan laporan, clicker dan tutup panel",
+        Description = "Hentikan laporan dan hantar status offline",
         Callback = function()
-            stopReporting(true)
+            stopReporting(false, "Dihentikan manual / UI ditutup")
             stopClicking()
             if State.batterySaver then pcall(function() RunService:Set3dRenderingEnabled(true) end) end
             if Window then pcall(function() Window:Toggle(false) end) end
@@ -1411,27 +1935,16 @@ local function buildNextUI()
     SetSec:AddConfigManager({})
 
     -- UI hooks ------------------------------------------------------------
-    UI.setRunning = function(on)
-        pcall(function() reportToggle:Set(on and true or false, true) end)
+    UI.setRunning = function(on) pcall(function() reportToggle:Set(on and true or false, true) end) end
+    UI.setClicking = function(on) pcall(function() clickToggle:Set(on and true or false, true) end) end
+    UI.setAntiAfk = function(on) pcall(function() antiToggle:Set(on and true or false, true) end) end
+    UI.setBattery = function(on) pcall(function() batteryToggle:Set(on and true or false, true) end) end
+    UI.setLowGraphics = function(on) pcall(function() graphicsToggle:Set(on and true or false, true) end) end
+    UI.setRejoin = function(on) pcall(function() rejoinToggle:Set(on and true or false, true) end) end
+    UI.setDegraded = function(on)
+        pcall(function() healthPara:Set("Kesihatan Laporan", on and "DEGRADED - 3 laporan gagal berturut-turut" or "OK") end)
     end
-    UI.setClicking = function(on)
-        pcall(function() clickToggle:Set(on and true or false, true) end)
-    end
-    UI.setAntiAfk = function(on)
-        pcall(function() antiToggle:Set(on and true or false, true) end)
-    end
-    UI.setBattery = function(on)
-        pcall(function() batteryToggle:Set(on and true or false, true) end)
-    end
-    UI.setLowGraphics = function(on)
-        pcall(function() graphicsToggle:Set(on and true or false, true) end)
-    end
-    UI.setRejoin = function(on)
-        pcall(function() rejoinToggle:Set(on and true or false, true) end)
-    end
-    UI.setTimer = function(text)
-        pcall(function() timerPara:Set("Pemasa AFK", text) end)
-    end
+    UI.setTimer = function(text) pcall(function() timerPara:Set("Pemasa AFK", text) end) end
 
     UI.refresh = function()
         pcall(function() livePara:Set("Telemetry", statusLines()) end)
@@ -1440,11 +1953,15 @@ local function buildNextUI()
             local text = State.webLast ~= "" and State.webLast or "Belum dihantar."
             webInfo:Set("Status Hantar", text .. " | Jumlah: " .. tostring(State.webCount))
         end)
+        pcall(function()
+            healthPara:Set("Kesihatan Laporan", State.degraded and "DEGRADED - laporan gagal berturut-turut" or "OK")
+        end)
     end
 
     Window.Gui.AncestryChanged:Connect(function(_, parent)
         if not parent then
-            reportAll("UI Ditutup", "Panel AFK Monitor ditutup, laporan dihentikan.", 15158332, "offline", "UI ditutup")
+            pushDisconnectHistory("Dihentikan manual / UI ditutup")
+            reportAll("critical", "UI Ditutup", "Panel AFK Monitor ditutup.", "offline", "Dihentikan manual / UI ditutup")
             stopReporting(true)
             stopClicking()
             State.session = State.session + 1
@@ -1474,7 +1991,7 @@ local function buildNextUI()
     return true
 end
 
--- Fallback ringkas (hanya jika diser.me gagal) + Anti-AFK -------------------
+-- Fallback ringkas --------------------------------------------------------
 local function buildFallbackUI()
     log("Guna UI sandaran ringkas.")
     State.mode = "fallback"
@@ -1488,8 +2005,8 @@ local function buildFallbackUI()
     UI.gui = gui
 
     local frame = Instance.new("Frame")
-    frame.Size = UDim2.new(0, 300, 0, 220)
-    frame.Position = UDim2.new(0, 12, 0.12, 0)
+    frame.Size = UDim2.new(0, 300, 0, 240)
+    frame.Position = UDim2.new(0, 12, 0.1, 0)
     frame.BackgroundColor3 = Color3.fromRGB(12, 14, 20)
     frame.BorderSizePixel = 0
     frame.Active = true
@@ -1508,11 +2025,11 @@ local function buildFallbackUI()
     title.TextSize = 14
     title.TextColor3 = Color3.fromRGB(184, 255, 59)
     title.TextXAlignment = Enum.TextXAlignment.Left
-    title.Text = "AFK MONITOR v3.2 (Sandaran)"
+    title.Text = "AFK MONITOR v3.3 (Sandaran)"
     title.Parent = frame
 
     local info = Instance.new("TextLabel")
-    info.Size = UDim2.new(1, -20, 0, 80)
+    info.Size = UDim2.new(1, -20, 0, 96)
     info.Position = UDim2.new(0, 10, 0, 36)
     info.BackgroundTransparency = 1
     info.Font = Enum.Font.Gotham
@@ -1542,22 +2059,18 @@ local function buildFallbackUI()
         return b
     end
 
-    local startBtn = btn("Mula Laporan", 122, function()
-        toggleReporting(not State.running)
-    end)
-    local antiBtn = btn("Anti-AFK: ON", 156, function()
-        setAntiAfk(not Settings.AntiAFK)
-    end)
+    local startBtn = btn("Mula Laporan", 138, function() toggleReporting(not State.running) end)
+    local antiBtn = btn("Anti-AFK: ON", 172, function() setAntiAfk(not Settings.AntiAFK) end)
+    local resetBtn = btn("Reset Sesi", 206, function() resetSession() end)
 
     UI.notify = function(kind, ttl, content)
         info.Text = "[" .. string.upper(kind) .. "] " .. tostring(ttl) .. "\n" .. tostring(content or "") .. "\n\n" .. statusLines()
     end
-    UI.setTimer = function(text)
-        info.Text = text .. "\n" .. statusLines()
-    end
+    UI.setTimer = function(text) info.Text = text .. "\n" .. statusLines() end
     UI.refresh = function()
         startBtn.Text = State.running and "Henti Laporan" or "Mula Laporan"
         antiBtn.Text = "Anti-AFK: " .. (Settings.AntiAFK and "ON" or "OFF")
+        resetBtn.Text = "Reset Sesi"
         info.Text = statusLines()
     end
     UI.setRunning = function() end
@@ -1566,21 +2079,38 @@ local function buildFallbackUI()
     UI.setBattery = function() end
     UI.setLowGraphics = function() end
     UI.setRejoin = function() end
+    UI.setDegraded = function() end
 
     UI.refresh()
 end
 
--- 14. Events --------------------------------------------------------------
+-- 15. Events --------------------------------------------------------------
+-- Anti-AFK: rate-limited, tanpa mousemoverel.
 local idleConn = player.Idled:Connect(function()
     if not Settings.AntiAFK then return end
-    pcall(function()
+
+    local cooldown = math.max(0, math.floor(tonumber(Settings.AntiAfkCooldown) or 60))
+    local nowTick = os.time()
+    if State.lastAntiAfkAt > 0 and (nowTick - State.lastAntiAfkAt) < cooldown then
+        log("Anti-AFK dilangkau (cooldown " .. tostring(cooldown) .. "s).")
+        return
+    end
+
+    local elapsed = State.lastAntiAfkAt > 0 and (nowTick - State.lastAntiAfkAt) or 0
+
+    local ok, err = pcall(function()
         VirtualUser:CaptureController()
         VirtualUser:ClickButton2(Vector2.new())
     end)
-    pcall(function()
-        if mousemoverel then mousemoverel(math.random(-2, 2), math.random(-2, 2)) end
-    end)
-    State.antiAfkCount = State.antiAfkCount + 1
+
+    if ok then
+        State.lastAntiAfkAt = nowTick
+        State.antiAfkCount = State.antiAfkCount + 1
+        addDailyAntiAfk()
+        log("Anti-AFK #" .. State.antiAfkCount .. " dijalankan (selepas " .. tostring(elapsed) .. "s)")
+    else
+        log("Anti-AFK gagal: " .. tostring(err))
+    end
     UI.refresh()
 end)
 
@@ -1588,20 +2118,25 @@ local errorConn = GuiService.ErrorMessageChanged:Connect(function(msg)
     if msg and msg ~= "" then
         log("ErrorMessageChanged: " .. tostring(msg))
         State.lastKick = tostring(msg)
-        if State.running then
-            reportAll("Amaran Kick", "Mesej Roblox: " .. tostring(msg), 16753920, "offline", "Kick / disconnect: " .. tostring(msg))
-        end
+        local reason = "Kick / disconnect: " .. tostring(msg)
+        pushDisconnectHistory(reason)
+        addDailyDisconnect()
+        reportAll("critical", "Kick / Disconnect", "Mesej Roblox: " .. tostring(msg), "offline", reason)
+        if Settings.HopOnKick then serverHop(false) end
+        if Settings.AutoRejoin then smartRejoin(reason) end
         UI.refresh()
     end
 end)
 
 local removingConn = Players.PlayerRemoving:Connect(function(plr)
     if plr == player then
-        log("PlayerRemoving dikesan - hantar status offline.")
-        reportAll("Terputus", "Akaun disconnected daripada server.", 15158332, "offline", "PlayerLeaving / disconnect")
-        if Settings.AutoRejoin then
-            rejoinServer(Settings.RejoinDelay)
-        end
+        log("PlayerRemoving dikesan.")
+        local reason = "Keluar daripada permainan / Disconnect"
+        pushDisconnectHistory(reason)
+        addDailyDisconnect()
+        reportAll("critical", "Terputus", "Akaun keluar daripada permainan.", "offline", reason)
+        if Settings.HopOnKick then serverHop(false) end
+        if Settings.AutoRejoin then smartRejoin(reason) end
     end
 end)
 
@@ -1617,7 +2152,7 @@ local function watchChat(plr)
             local hit = (user ~= "" and string.find(lower, user, 1, true))
                 or (display ~= "" and string.find(lower, display, 1, true))
             if hit then
-                reportAll("Chat Mention", plr.Name .. " menyebut awak: " .. message, 16753920, "online", "")
+                reportAll("update", "Chat Mention", plr.Name .. " menyebut awak: " .. message, "online", "")
             end
         end)
     end)
@@ -1628,8 +2163,8 @@ for _, plr in ipairs(Players:GetPlayers()) do
     watchChat(plr)
 end
 
--- 15. Boot ----------------------------------------------------------------
-log("AFK Monitor v3.2 mula. PlaceId=" .. tostring(game.PlaceId) .. " JobId=" .. tostring(game.JobId))
+-- 16. Boot ----------------------------------------------------------------
+log("AFK Monitor v3.3 mula. PlaceId=" .. tostring(game.PlaceId) .. " JobId=" .. tostring(game.JobId))
 log("Executor=" .. executorName()
     .. " httpRequest=" .. tostring(httpRequest ~= nil)
     .. " writefile=" .. tostring(writefile ~= nil)
@@ -1641,10 +2176,14 @@ else
     log("Tiada tetapan lama, guna nilai lalai.")
 end
 
+applyGameProfile()
+
 task.spawn(function()
     State.avatarUrl = fetchAvatarHeadshot(player.UserId)
     State.gameIconUrl = fetchGameIcon(game.GameId)
-    log("Thumbnail: avatar=" .. tostring(State.avatarUrl ~= "") .. " icon=" .. tostring(State.gameIconUrl ~= ""))
+    State.serverMaxPlayers = fetchMaxPlayers(game.GameId)
+    log("Thumbnail: avatar=" .. tostring(State.avatarUrl ~= "") .. " icon=" .. tostring(State.gameIconUrl ~= "")
+        .. " maxPlayers=" .. tostring(State.serverMaxPlayers))
     UI.refresh()
 end)
 
