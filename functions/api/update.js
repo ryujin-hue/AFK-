@@ -3,30 +3,31 @@
  * Header: x-api-key: <API_SECRET>
  *
  * Body: {
- *   player, userId, avatarUrl, gameIconUrl, status, reason, intervalMin,
- *   game, type, duration, durationSec, startedAt, ping, pingMs, fps,
- *   serverPlayers, serverMaxPlayers, antiAfk, autoClick, autoRejoin,
+ *   player, userId, displayName, avatarUrl, gameIconUrl, status, reason,
+ *   intervalMin, game, type, duration, durationSec, startedAt, ping, pingMs,
+ *   fps, serverPlayers, serverMaxPlayers, antiAfk, autoClick, autoRejoin,
  *   stats, statGains, lastDisconnect, disconnects, reset, sessionNonce,
  *   placeId, gameId
  * }
  *
- * Storage: Firebase Realtime Database (Spark plan) under
- *   /players/<sanitizedPlayerName>
+ * Storage: Firebase Realtime Database (Spark plan) under /players/<key>.json,
+ * where <key> is the canonical Roblox user id and the sanitized player name
+ * is only used when the client cannot report a user id.
+ *
  * The record is read first, then patched, so a "reset" can zero the session
  * without inheriting the previous duration.
  */
 
-import { backendName, readPlayer, sanitizeKey, writePlayer } from "../_lib/store.js";
+import { backendName, canonicalKey, readPlayer, writePlayer } from "../_lib/store.js";
 
 const HISTORY_MAX = 10;
-const MAX_AGE_MS = 24 * 60 * 60 * 1000;
 
 const json = (body, status) =>
   new Response(JSON.stringify(body), {
     status: status || 200,
     headers: {
       "content-type": "application/json; charset=utf-8",
-      "cache-control": "no-store",
+      "cache-control": "no-store, no-cache, must-revalidate",
     },
   });
 
@@ -76,9 +77,17 @@ export async function onRequestPost(context) {
     return json({ ok: false, error: "Field 'player' is required." }, 400);
   }
 
-  const key = sanitizeKey(player);
+  /* Canonical key: the Roblox user id when the client knows it, the sanitized
+     player name only as a fallback. */
+  const key = canonicalKey(payload.userId, player);
   const now = Date.now();
+  const nowSec = Math.floor(now / 1000);
+
   const isReset = payload.reset === true || payload.reset === "true";
+  const hasDuration = payload.durationSec !== undefined && payload.durationSec !== null;
+  /* durationSec === 0 is a real value (a fresh or reset session), never a
+     "missing" value, so it must never fall back to the stored duration. */
+  const zeroSession = isReset || (hasDuration && Math.floor(toNumber(payload.durationSec, -1)) === 0);
 
   let previous = null;
   try {
@@ -87,30 +96,30 @@ export async function onRequestPost(context) {
     return json({ ok: false, error: "Read failed: " + String(err) }, 502);
   }
 
-  const status = isReset ? "offline" : payload.status === "offline" ? "offline" : "online";
+  const status = payload.status === "offline" ? "offline" : "online";
   const reason = cleanText(payload.reason, "", 200);
 
-  /* durationSec 0 is a real value (reset / fresh session) and is never replaced
-     by the stored duration. Only a missing field falls back. */
   let durationSec = Math.max(0, Math.floor(toNumber(payload.durationSec, 0)));
   let duration = cleanText(payload.duration, "0j 0m 0s", 32);
   let startedAt = toNumber(payload.startedAt, 0);
   let statGains = cleanText(payload.statGains, "", 400);
+  let history = [];
 
-  if (isReset) {
+  if (zeroSession) {
+    /* New or reset session: zero the clock, clear the gains, restart the
+       rolling history and anchor the session to right now. */
     durationSec = 0;
     duration = "0j 0m 0s";
-    startedAt = 0;
+    startedAt = nowSec;
     statGains = "";
-  } else if (payload.durationSec === undefined || payload.durationSec === null) {
+  } else if (!hasDuration) {
     durationSec = previous && typeof previous.durationSec === "number" ? previous.durationSec : 0;
     duration = previous && previous.duration ? previous.duration : duration;
     startedAt = previous && previous.startedAt ? previous.startedAt : startedAt;
     statGains = previous && previous.statGains ? previous.statGains : statGains;
   }
 
-  let history = [];
-  if (previous && Array.isArray(previous.history)) {
+  if (!zeroSession && previous && Array.isArray(previous.history)) {
     history = previous.history;
   }
 
@@ -159,7 +168,7 @@ export async function onRequestPost(context) {
   };
 
   /* Skip the write when nothing changed - protects write budgets. */
-  if (previous && !isReset) {
+  if (previous && !zeroSession) {
     const same =
       previous.status === record.status &&
       previous.reason === record.reason &&
@@ -171,6 +180,7 @@ export async function onRequestPost(context) {
       return json({
         ok: true,
         player,
+        key,
         status,
         updatedAt: now,
         skipped: true,

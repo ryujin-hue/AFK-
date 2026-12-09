@@ -28,7 +28,7 @@ Dashboard (public/index.html) polls /api/status every 10 s (cache: no-store)
 | Piece | Role |
 | --- | --- |
 | `functions/_lib/firebase.js` | Firebase REST client + three auth modes: legacy secret, service account → OAuth2 token (admin) or service account + Web API key → ID token (rules enforced) |
-| `functions/_lib/store.js` | Unified store: Firebase primary, Cloudflare KV fallback for the migration window |
+| `functions/_lib/store.js` | Unified store: Firebase primary, Cloudflare KV fallback, canonical `userId` keys |
 | `functions/api/*.js` | The three endpoints the client and dashboard talk to |
 | `firebase.rules.json` | Spark-safe RTDB rules: nothing is public, writes require auth |
 
@@ -44,14 +44,16 @@ Dashboard (public/index.html) polls /api/status every 10 s (cache: no-store)
 | Database instance | `tgsa-d6585-default-rtdb` |
 | Region | `asia-southeast1` |
 | Database URL | `https://tgsa-d6585-default-rtdb.asia-southeast1.firebasedatabase.app` |
+| Storage path | `/players/<robloxUserId>.json` — sanitized player name only as a fallback |
 | Rules file | `firebase.rules.json` |
-| Backend credential | service account JSON — one secret, no Web API key required |
 
 ```
 https://tgsa-d6585-default-rtdb.asia-southeast1.firebasedatabase.app
 ```
 
 > The short alias `https://tgsa-d6585-default-rtdb.firebaseio.com` is **not** the address of this database. It answers `404` with a `correctUrl` hint, because the instance lives in `asia-southeast1`. Always use the `.firebasedatabase.app` host.
+
+> **Identity Platform is not enabled on this project** — `accounts:signUp` answers `CONFIGURATION_NOT_FOUND`. The **legacy database secret** and the **service account admin token** need neither. The **ID token** paths (B and C) need the Anonymous provider enabled first, which is one toggle in the console.
 
 ### 1.1 Create the project (skip if the project already exists)
 
@@ -73,39 +75,45 @@ https://tgsa-d6585-default-rtdb.asia-southeast1.firebasedatabase.app
 node tools/publish-firebase-rules.mjs --project tgsa-d6585 --service-account ./service-account.json
 ```
 
-Every read and write requires an authenticated request (`"auth != null"`), so the database
-is never public. Your dashboard still works because the Pages Function authenticates
-server-side.
+What the rules actually enforce:
+
+| Rule | Effect |
+| --- | --- |
+| root `".read": false` / `".write": false` | anonymous traffic can neither read nor write anything |
+| `players` → `"auth != null"` | only an authenticated request (the Pages Function with the database secret, or a service-account admin token) may read or write the player records |
+| per-field `.validate` | types and maximum lengths are checked, unknown fields are rejected, so a malformed payload cannot bloat the database |
+| `.indexOn` | `updatedAt` and `status` are indexed, so the status query stays cheap |
 
 ### 1.3 Get credentials
 
-**Path A — service account (recommended, works on every new Spark project)**
+**Path A — legacy database secret (this project)**
 
-1. **Project settings → Service accounts → Generate new private key** (downloads a JSON file).
-2. Keep the JSON safe. Only three fields are used: `client_email`, `private_key`,
-   `project_id`.
+Realtime Database → **Secret** tab, or **Project settings → Service accounts → Database secrets**.
+Copy the secret → `FIREBASE_DB_AUTH`. It is sent as `?auth=<secret>` and the rules see
+`auth != null`, so the rules are enforced.
 
-This is the only credential the backend needs. The Pages Function mints a short lived OAuth2
-access token from the service account (RS256 JWT bearer flow) and caches it for 50 minutes —
-no npm dependency, no admin SDK.
+**Path B — service account (any project, no secret tab needed)**
 
-**Path B — legacy database secret (older projects only)**
+**Project settings → Service accounts → Generate new private key** (downloads a JSON file) →
+`FIREBASE_SERVICE_ACCOUNT`. The Pages Function mints a short lived OAuth2 access token
+from it (RS256 JWT bearer flow) and caches it for 50 minutes — no npm dependency, no admin SDK.
 
-Realtime Database → **Secret** tab → copy the secret. Newer projects no longer show this tab,
-so use Path A if the secret is missing. The secret is sent as `?auth=<secret>`.
+**Path C — anonymous session (Web API key only, no secret tab, no service account)**
 
-**Path C — Web API key (optional)**
+1. **Authentication → Sign-in method → Anonymous → Enable** (one toggle, free on Spark).
+2. `node tools/bootstrap-anonymous-auth.mjs --api-key <WEB-API-KEY>` → it creates one anonymous
+   session, proves it can read and write the database, and prints the refresh token.
+3. Store `FIREBASE_API_KEY` + `FIREBASE_AUTH_REFRESH_TOKEN` in the Pages env.
 
-**Project settings → General → Web API Key**. With it the backend mints a Firebase **ID token**
-instead, so the request is seen by the rules engine as a normal authenticated user and the
-security rules are enforced. Without it the backend uses admin access, which is still safe
-(the token never leaves the Pages Function) but bypasses the rules.
+The refresh token renews the ID token forever, so no extra account is created and the rules
+still apply (`auth != null`).
 
-| Credential in the Pages env | Rules behaviour |
-| --- | --- |
-| `FIREBASE_DB_AUTH` = legacy secret | enforced |
-| `FIREBASE_SERVICE_ACCOUNT` + `FIREBASE_API_KEY` | enforced |
-| `FIREBASE_SERVICE_ACCOUNT` only | admin access (rules bypassed, still private) |
+| Credential in the Pages env | Auth sent to RTDB | Rules |
+| --- | --- | --- |
+| `FIREBASE_DB_AUTH` = legacy secret | `?auth=<secret>` | enforced |
+| `FIREBASE_SERVICE_ACCOUNT` + `FIREBASE_API_KEY` | `Bearer <ID token>` | enforced |
+| `FIREBASE_API_KEY` + `FIREBASE_AUTH_REFRESH_TOKEN` | `Bearer <ID token>` | enforced |
+| `FIREBASE_SERVICE_ACCOUNT` only | `Bearer <OAuth2 token>` | admin access (rules bypassed, still private) |
 
 ### 1.4 Cloudflare Pages environment variables
 
@@ -115,9 +123,10 @@ security rules are enforced. Without it the backend uses admin access, which is 
 | --- | --- | --- |
 | `API_SECRET` | Secret | your existing 32+ character secret |
 | `FIREBASE_DB_URL` | Text | `https://tgsa-d6585-default-rtdb.asia-southeast1.firebasedatabase.app` |
-| `FIREBASE_SERVICE_ACCOUNT` | Secret | service account JSON, minified to one line (Path A) |
-| `FIREBASE_DB_AUTH` | Secret | legacy database secret (Path B) — optional |
-| `FIREBASE_API_KEY` | Secret | Web API key (Path C) — optional |
+| `FIREBASE_DB_AUTH` | Secret | legacy database secret (Path A) |
+| `FIREBASE_SERVICE_ACCOUNT` | Secret | service account JSON, minified to one line (Path B, optional) |
+| `FIREBASE_API_KEY` | Secret | Web API key (Path B or C, optional) |
+| `FIREBASE_AUTH_REFRESH_TOKEN` | Secret | anonymous refresh token (Path C, optional) |
 | `FIREBASE_STRICT` | Text | `true` to forbid the KV fallback |
 
 Service account JSON on one line (minified, no newlines):
@@ -126,18 +135,19 @@ Service account JSON on one line (minified, no newlines):
 node -e "const j=require('./service-account.json');console.log(JSON.stringify(j))"
 ```
 
-From the CLI instead:
+From the CLI instead (needs a Cloudflare API token):
 
 ```
-npx wrangler pages secret put FIREBASE_SERVICE_ACCOUNT --project-name afk-monitor
 npx wrangler pages secret put FIREBASE_DB_AUTH --project-name afk-monitor
+npx wrangler pages secret put FIREBASE_SERVICE_ACCOUNT --project-name afk-monitor
 npx wrangler pages secret put FIREBASE_API_KEY --project-name afk-monitor
 ```
 
-`FIREBASE_DB_URL` is plain text and can be typed into the dashboard, or set with
+`FIREBASE_DB_URL` is plain text and can be typed straight into the dashboard, or set with
 `npx wrangler pages secret put FIREBASE_DB_URL --project-name afk-monitor`.
 
-Then **redeploy** so the new variables are picked up:
+Then **redeploy** so the new variables are picked up — a push to `main` does it through
+GitHub Actions, or:
 
 ```
 npx wrangler pages deploy --project-name afk-monitor --branch main
@@ -146,15 +156,16 @@ npx wrangler pages deploy --project-name afk-monitor --branch main
 ### 1.5 Move the existing players over
 
 The store is empty on day one, so the players that live in Cloudflare KV today are copied
-across with the migration script (it writes each record with PUT, history included):
+across with the migration script. It writes each record with PUT (history included) and
+re-keys it by Roblox user id:
 
 ```
-node tools/migrate-to-firebase.mjs --project tgsa-d6585 --service-account ./service-account.json \
+node tools/migrate-to-firebase.mjs --secret "<database secret>" \
   --source https://afk-monitor.pages.dev/api/status
 ```
 
-Add `--dry-run` first to preview the list. The script reads the live dashboard endpoint, so
-run it **before** the switch if you want to preview, and **after** the switch to confirm.
+Add `--cleanup` to also drop the old name-keyed entries, and `--dry-run` to preview
+the list first.
 
 ### 1.6 Verify
 
@@ -167,11 +178,18 @@ The response carries `"backend": "firebase"` once the variables are active, plus
 (**Firebase RTDB** in lime, **Firebase RTDB (KV fallback)** in red during a Firebase outage,
 **Cloudflare KV** in amber while the fallback is active).
 
+The database itself stays private — no credential, no access:
+
+```
+curl -s https://tgsa-d6585-default-rtdb.asia-southeast1.firebasedatabase.app/players.json
+# {"error":"Permission denied"}
+```
+
 ### 1.7 Spark limits and how this design stays inside them
 
 | Spark limit | How the design stays under it |
 | --- | --- |
-| 1 GB storage | One small object per player (`/players/<name>`), typically < 1 KB each |
+| 1 GB storage | One small object per player (`/players/<userId>`), typically < 1 KB each |
 | 10 GB / month download | The Pages Function polls Firebase server-side; the browser never downloads the database directly. Dashboard polling is the only driver |
 | 100 simultaneous connections | Zero browser connections to Firebase — only the Pages Functions talk to RTDB, so a hundred dashboards still use one connection at a time |
 | Write cost | Every report is one write; identical payloads are skipped server-side |
@@ -250,7 +268,7 @@ Settings live in the NextUI config `default` and in `AFKMonitor/afk-monitor.json
 
 ### `POST /api/update`
 
-Header `x-api-key: <API_SECRET>`. Writes `/players/<sanitizedName>` on Firebase (read → patch).
+Header `x-api-key: <API_SECRET>`. Writes `/players/<userId>` on Firebase (read → patch). The Roblox user id is the canonical key; the sanitized player name is only a fallback when the client cannot report a user id.
 
 ```json
 {
@@ -272,11 +290,11 @@ Header `x-api-key: <API_SECRET>`. Writes `/players/<sanitizedName>` on Firebase 
 - `durationSec: 0` is honoured exactly — never replaced by the stored duration.
 - `reset: true` zeroes the record, clears gains, closes it (`endedAt`) and stores the reason.
 - Identical payloads **skip the write** and answer with `"skipped": true`.
-- Player names are sanitized for Firebase keys (`. # $ [ ] /` → `_`); the original name is kept in `player`.
+- The key is the Roblox `userId`; without one the player name is sanitized (`. # $ [ ] /` → `_`). The original name always stays in `player`.
 
 ### `GET /api/status`
 
-`Cache-Control: no-store`. Reads `/players.json`, drops records older than 24 h, sorts online first then by latest `updatedAt`, and reports `online` / `offline` / `disconnects` / `expired` / `backend` plus `effective` / `degraded` / `lastError` — the last three tell you whether Firebase answered or the KV fallback did.
+`Cache-Control: no-store, no-cache, must-revalidate`. Reads `/players.json`, drops records older than 24 h, sorts online first then by latest `updatedAt`, and reports `online` / `offline` / `disconnects` / `expired` / `backend` plus `effective` / `degraded` / `lastError` — the last three tell you whether Firebase answered or the KV fallback did.
 
 ### `DELETE /api/delete?player=<name>`
 
@@ -303,8 +321,8 @@ Header `x-api-key: <API_SECRET>`. Deletes `/players/<sanitizedName>`.
 **Backend first (no game needed):**
 
 1. `npm test` → 10/10 green (mock Realtime Database + mock Google token endpoints).
-2. `node tools/publish-firebase-rules.mjs --project tgsa-d6585 --service-account ./sa.json` → *OK - rules diterbitkan*.
-3. `node tools/migrate-to-firebase.mjs --project tgsa-d6585 --service-account ./sa.json` → the existing player shows up in the Firebase console.
+2. Publish the rules: console → Realtime Database → Rules → paste `firebase.rules.json` → Publish (or `node tools/publish-firebase-rules.mjs --service-account ./sa.json`).
+3. `node tools/migrate-to-firebase.mjs --secret "<database secret>"` → the existing player shows up in the Firebase console under `/players/<userId>`.
 4. `curl -s https://afk-monitor.pages.dev/api/status | head -c 200` → `"backend":"firebase"` and `"degraded":false`.
 5. `curl -s https://tgsa-d6585-default-rtdb.asia-southeast1.firebasedatabase.app/players.json` → *Permission denied* — the database stays private without a credential.
 
@@ -320,7 +338,7 @@ Header `x-api-key: <API_SECRET>`. Deletes `/players/<sanitizedName>`.
 13. **Server Hop** → the client joins another public server of the same game.
 14. Stop the session → the daily summary shows total time, anti-AFK count and disconnects.
 15. Block the network → after three reports the UI shows **Degraded** and an amber embed is sent.
-16. Firebase console → **Realtime Database → Data** shows `/players/<name>` updating live, and the rules reject an unauthenticated read.
+16. Firebase console → **Realtime Database → Data** shows `/players/<userId>` updating live, and the rules reject an unauthenticated read (`Permission denied`).
 
 ---
 

@@ -702,6 +702,7 @@ select.input {
     loading: false,
     installEvent: null,
     seen: Object.create(null),
+    nonces: Object.create(null),
     soundOn: true
   };
 
@@ -810,6 +811,12 @@ select.input {
     now = now || Date.now();
     /* Reset / zero-length session: snap the timer back to zero immediately. */
     if (p.reset === true || Number(p.durationSec) === 0) return 0;
+    /* New session (sessionNonce changed): count from its own anchor so the
+       previous session timer never leaks into the new one. */
+    if (p.__newSession) {
+      var fresh = Math.max(0, Math.floor((now - anchorMs(p)) / 1000));
+      if (fresh > 0) return fresh;
+    }
     if (isOffline(p, now)) {
       var frozen = Number(p.durationSec || 0);
       if (frozen > 0) return frozen;
@@ -899,6 +906,17 @@ select.input {
       })
       .then(function (data) {
         state.players = Array.isArray(data.players) ? data.players : [];
+        /* The client sends sessionNonce = session start time, so a change means a
+           brand new session: the timer must restart from zero instead of
+           inheriting the previous session duration. */
+        state.players.forEach(function (p) {
+          var nonce = String(p.sessionNonce || "");
+          if (!nonce) return;
+          if (state.nonces[p.player] !== undefined && state.nonces[p.player] !== nonce) {
+            p.__newSession = true;
+          }
+          state.nonces[p.player] = nonce;
+        });
         state.countdown = REFRESH_MS / 1000;
         setLive("online");
 

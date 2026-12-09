@@ -27,6 +27,16 @@ const KV_PREFIX = "player:";
 
 let lastError = null;
 
+/**
+ * Canonical storage key for a player: the Roblox user id when the client
+ * reports one, the sanitized player name only as a fallback.
+ */
+export function canonicalKey(userId, playerName) {
+  const id = Number(userId);
+  if (Number.isFinite(id) && id > 0) return String(Math.floor(id));
+  return sanitizeKey(playerName);
+}
+
 export function usingFirebase(env) {
   return firebaseConfigured(env);
 }

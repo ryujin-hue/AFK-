@@ -25,10 +25,17 @@ const OAUTH_ENDPOINT = "https://oauth2.googleapis.com/token";
 const IDENTITY_ENDPOINT =
   "https://identitytoolkit.googleapis.com/v1/accounts:signInWithCustomToken";
 const RTDB_SCOPE = "https://www.googleapis.com/auth/firebase.database";
+const ANON_REFRESH_ENDPOINT =
+  "https://identitytoolkit.googleapis.com/v1/accounts:signInWithRefreshToken";
 const CUSTOM_TOKEN_AUDIENCE =
   "https://identitytoolkit.googleapis.com/google.identity.identitytoolkit.v1.IdentityToolkit";
 
-const tokenCache = { id: { value: "", expiresAt: 0 }, access: { value: "", scope: "", expiresAt: 0 } };
+const tokenCache = {
+  /* ID tokens are cached per source so a service account token can never be
+     handed to an anonymous session (or the other way round). */
+  id: { service: { value: "", expiresAt: 0 }, anon: { value: "", expiresAt: 0 } },
+  access: { value: "", scope: "", expiresAt: 0 },
+};
 
 export function firebaseConfigured(env) {
   return !!(env && env.FIREBASE_DB_URL && String(env.FIREBASE_DB_URL).trim() !== "");
@@ -171,7 +178,7 @@ export async function mintIdToken(env) {
   const apiKey = String((env && env.FIREBASE_API_KEY) || "").trim();
   if (!apiKey) return "";
 
-  const cached = tokenCache.id;
+  const cached = tokenCache.id.service;
   if (cached.value && Date.now() < cached.expiresAt) return cached.value;
 
   const issuedAt = Math.floor(Date.now() / 1000);
@@ -201,7 +208,41 @@ export async function mintIdToken(env) {
     if (!response.ok) return "";
     const body = await response.json().catch(() => ({}));
     const token = body && body.idToken ? String(body.idToken) : "";
-    if (token) tokenCache.id = { value: token, expiresAt: Date.now() + TOKEN_TTL_MS };
+    if (token) tokenCache.id.service = { value: token, expiresAt: Date.now() + TOKEN_TTL_MS };
+    return token;
+  } catch (err) {
+    return "";
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * Refresh an anonymous Firebase ID token from a stored refresh token.
+ * No new account is created, so the refresh token can stay valid for months.
+ */
+export async function mintAnonymousIdToken(env) {
+  const apiKey = String((env && env.FIREBASE_API_KEY) || "").trim();
+  const refresh = String((env && env.FIREBASE_AUTH_REFRESH_TOKEN) || "").trim();
+  if (!apiKey || !refresh) return "";
+
+  const cached = tokenCache.id.anon;
+  if (cached.value && Date.now() < cached.expiresAt) return cached.value;
+
+  const endpoint = String((env && env.FIREBASE_IDENTITY_ENDPOINT) || ANON_REFRESH_ENDPOINT);
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+  try {
+    const response = await fetch(endpoint + "?key=" + encodeURIComponent(apiKey), {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ grant_type: "refresh_token", refresh_token: refresh }),
+      signal: controller.signal,
+    });
+    if (!response.ok) return "";
+    const body = await response.json().catch(() => ({}));
+    const token = body && body.idToken ? String(body.idToken) : "";
+    if (token) tokenCache.id.anon = { value: token, expiresAt: Date.now() + TOKEN_TTL_MS };
     return token;
   } catch (err) {
     return "";
@@ -237,6 +278,10 @@ export async function resolveAuth(env) {
     const access = await mintServiceAccessToken(env, RTDB_SCOPE);
     if (access) return { headers: { Authorization: "Bearer " + access }, query: "", mode: "admin" };
   }
+
+  /* Anonymous session: the refresh token is renewed, no new account is made. */
+  const anon = await mintAnonymousIdToken(env);
+  if (anon) return { headers: { Authorization: "Bearer " + anon }, query: "", mode: "id" };
 
   return { headers: {}, query: "", mode: "none" };
 }

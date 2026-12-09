@@ -1,31 +1,41 @@
 #!/usr/bin/env node
 /**
- * Copy the existing player records from the live dashboard into Firebase
- * Realtime Database, preserving every field (history included).
+ * Copy the existing player records into Firebase Realtime Database, keeping
+ * every field (history included) and re-keying them by Roblox user id.
  *
  * Usage:
- *   node tools/migrate-to-firebase.mjs --project tgsa-d6585 --service-account ./sa.json \
+ *   node tools/migrate-to-firebase.mjs --secret <database-secret> \
+ *     --source https://afk-monitor.pages.dev/api/status
+ *   node tools/migrate-to-firebase.mjs --service-account ./sa.json \
  *     --source https://afk-monitor.pages.dev/api/status
  *
  * Options:
- *   --project <id>          Firebase project id (default: from the service account JSON)
- *   --service-account <f>   Path to the service account JSON (or FIREBASE_SERVICE_ACCOUNT)
- *   --source <url|file>     Where the current records come from (default: the live /api/status)
+ *   --project <id>          Firebase project id (default: tgsa-d6585)
+ *   --region <region>       Database region (default: asia-southeast1)
+ *   --source <url|file>     Where the current records come from (default: live /api/status)
+ *   --secret <value>        Legacy database secret (or use FIREBASE_DB_AUTH)
+ *   --service-account <f>   Service account JSON (or use FIREBASE_SERVICE_ACCOUNT)
  *   --dry-run               List what would be written without writing
+ *   --cleanup               Delete the legacy name-keyed entries after the copy
  *
  * The records are written with PUT so the whole object lands in one go.
  */
 
 import fs from "node:fs";
 import path from "node:path";
-import { firebasePutPlayer, sanitizeKey } from "../functions/_lib/firebase.js";
+import {
+  firebaseDeletePlayer,
+  firebasePutPlayer,
+  sanitizeKey,
+} from "../functions/_lib/firebase.js";
+import { canonicalKey } from "../functions/_lib/store.js";
 
 function parseArgs(argv) {
   const out = {};
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
-    if (arg === "--dry-run") {
-      out.dryRun = true;
+    if (arg === "--dry-run" || arg === "--cleanup") {
+      out[arg.slice(2)] = true;
       continue;
     }
     if (arg.startsWith("--")) {
@@ -47,19 +57,29 @@ function fail(message) {
 
 const args = parseArgs(process.argv.slice(2));
 
-let serviceAccount = {};
+const projectId = args.project || "tgsa-d6585";
+const region = args.region || process.env.FIREBASE_REGION || "asia-southeast1";
+const dbUrl =
+  process.env.FIREBASE_DB_URL ||
+  "https://" + projectId + "-default-rtdb." + region + ".firebasedatabase.app";
+
+const env = { FIREBASE_DB_URL: dbUrl };
+
+if (args.secret) env.FIREBASE_DB_AUTH = args.secret;
+else if (process.env.FIREBASE_DB_AUTH) env.FIREBASE_DB_AUTH = process.env.FIREBASE_DB_AUTH;
+
 if (args["service-account"]) {
   const file = path.resolve(process.cwd(), args["service-account"]);
   if (!fs.existsSync(file)) fail("Fail service account tidak dijumpai: " + file);
-  serviceAccount = JSON.parse(fs.readFileSync(file, "utf8"));
+  env.FIREBASE_SERVICE_ACCOUNT = JSON.stringify(JSON.parse(fs.readFileSync(file, "utf8")));
 } else if (process.env.FIREBASE_SERVICE_ACCOUNT) {
-  serviceAccount = JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT);
-} else {
-  fail("Sediakan --service-account <fail> atau env FIREBASE_SERVICE_ACCOUNT.");
+  env.FIREBASE_SERVICE_ACCOUNT = process.env.FIREBASE_SERVICE_ACCOUNT;
 }
 
-const projectId = args.project || serviceAccount.project_id || serviceAccount.projectId;
-if (!projectId) fail("Project id tidak diketahui. Guna --project <id>.");
+if (!env.FIREBASE_DB_AUTH && !env.FIREBASE_SERVICE_ACCOUNT) {
+  fail("Sediakan --secret <database secret> atau --service-account <fail>.");
+}
+if (process.env.FIREBASE_API_KEY) env.FIREBASE_API_KEY = process.env.FIREBASE_API_KEY;
 
 const source = args.source || "https://afk-monitor.pages.dev/api/status";
 let payload;
@@ -73,36 +93,45 @@ if (/^https?:/i.test(source)) {
   payload = JSON.parse(fs.readFileSync(file, "utf8"));
 }
 
-const records = Array.isArray(payload) ? payload : Array.isArray(payload.players) ? payload.players : [];
+const records = Array.isArray(payload)
+  ? payload
+  : Array.isArray(payload.players)
+    ? payload.players
+    : Object.keys(payload || {}).map((k) => payload[k]);
+
 if (!records.length) {
   console.log("Tiada rekod untuk dipindahkan.");
   process.exit(0);
 }
-
-const env = {
-  FIREBASE_DB_URL:
-    "https://" + projectId + "-default-rtdb." + (process.env.FIREBASE_REGION || "asia-southeast1") + ".firebasedatabase.app",
-  FIREBASE_SERVICE_ACCOUNT: JSON.stringify(serviceAccount),
-};
-if (process.env.FIREBASE_API_KEY) env.FIREBASE_API_KEY = process.env.FIREBASE_API_KEY;
-if (process.env.FIREBASE_DB_URL) env.FIREBASE_DB_URL = process.env.FIREBASE_DB_URL;
 
 let ok = 0;
 let failed = 0;
 
 for (const record of records) {
   if (!record || !record.player) continue;
-  const key = sanitizeKey(record.player);
-  const payloadRecord = Object.assign({}, record, { key });
-  if (args.dryRun) {
-    console.log("[DRY] " + key + " (" + record.player + ") " + record.status + " " + record.duration);
+  const key = canonicalKey(record.userId, record.player);
+  const legacyKey = sanitizeKey(record.player);
+  const body = Object.assign({}, record, { key });
+
+  if (args["dry-run"]) {
+    console.log("[DRY] " + key + " <- " + record.player + " (" + record.duration + ")");
     ok += 1;
     continue;
   }
+
   try {
-    await firebasePutPlayer(env, key, payloadRecord);
+    await firebasePutPlayer(env, key, body);
     console.log("[OK] " + key + " <- " + record.player + " (" + record.duration + ")");
     ok += 1;
+
+    if (args.cleanup && legacyKey !== key) {
+      try {
+        await firebaseDeletePlayer(env, legacyKey);
+        console.log("     legacy key " + legacyKey + " dibuang");
+      } catch (err) {
+        console.log("     legacy key " + legacyKey + " tiada (dibaiki)");
+      }
+    }
   } catch (err) {
     console.error("[GAGAL] " + key + ": " + String(err));
     failed += 1;

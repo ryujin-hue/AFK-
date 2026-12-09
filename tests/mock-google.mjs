@@ -6,7 +6,7 @@ import http from "node:http";
  *   POST /identity  signInWithCustomToken       (custom token -> Firebase ID token)
  */
 export function startMockGoogle() {
-  const state = { tokens: [], identities: [] };
+  const state = { tokens: [], identities: [], refreshes: [] };
 
   const server = http.createServer((req, res) => {
     let body = "";
@@ -26,6 +26,12 @@ export function startMockGoogle() {
         const token = "ya29.mock-" + payload.scope + "-" + state.tokens.length;
         state.tokens.push({ assertion, payload, token, grant: params.get("grant_type") });
         return send(200, { access_token: token, expires_in: 3600, token_type: "Bearer" });
+      }
+
+      if (url.pathname === "/refresh") {
+        const raw = JSON.parse(body || "{}");
+        state.refreshes.push({ refreshToken: raw.refresh_token, grant: raw.grant_type });
+        return send(200, { idToken: "mock-anon-id-" + state.refreshes.length, refreshToken: raw.refresh_token, expiresIn: 3600 });
       }
 
       if (url.pathname === "/identity") {

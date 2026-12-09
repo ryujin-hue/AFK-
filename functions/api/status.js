@@ -18,7 +18,7 @@ const json = (body, status) =>
     status: status || 200,
     headers: {
       "content-type": "application/json; charset=utf-8",
-      "cache-control": "no-store",
+      "cache-control": "no-store, no-cache, must-revalidate",
     },
   });
 

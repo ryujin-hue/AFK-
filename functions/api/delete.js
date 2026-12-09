@@ -1,20 +1,44 @@
 /**
- * DELETE /api/delete?player=<name>
+ * DELETE /api/delete?player=<name-or-user-id>
  * Header: x-api-key: <API_SECRET>
  *
- * Removes /players/<sanitizedPlayerName> from Firebase Realtime Database.
+ * Removes /players/<key>.json from Firebase Realtime Database. The key is the
+ * canonical Roblox user id, so the endpoint accepts either the user id or the
+ * player name and resolves it to the stored key.
  */
 
-import { backendName, deletePlayer, readPlayer, sanitizeKey } from "../_lib/store.js";
+import { backendName, deletePlayer, listPlayers, readPlayer, sanitizeKey } from "../_lib/store.js";
 
 const json = (body, status) =>
   new Response(JSON.stringify(body), {
     status: status || 200,
     headers: {
       "content-type": "application/json; charset=utf-8",
-      "cache-control": "no-store",
+      "cache-control": "no-store, no-cache, must-revalidate",
     },
   });
+
+async function resolveKey(env, raw) {
+  const value = String(raw || "").trim();
+  if (!value) return "";
+  if (/^\d+$/.test(value)) return value;
+
+  let players = {};
+  try {
+    players = await listPlayers(env);
+  } catch (err) {
+    players = {};
+  }
+
+  const wanted = value.toLowerCase();
+  const entries = Object.keys(players || {});
+  for (const key of entries) {
+    const record = players[key];
+    if (record && String(record.player || "").toLowerCase() === wanted) return key;
+    if (key.toLowerCase() === wanted) return key;
+  }
+  return sanitizeKey(value);
+}
 
 export async function onRequestDelete(context) {
   const { request, env } = context;
@@ -34,19 +58,17 @@ export async function onRequestDelete(context) {
     return json({ ok: false, error: "Query parameter 'player' is required." }, 400);
   }
 
-  const key = sanitizeKey(player);
-
   try {
+    const key = await resolveKey(env, player);
     const existing = await readPlayer(env, key);
     if (!existing) {
       return json({ ok: false, error: "Player not found." }, 404);
     }
     await deletePlayer(env, key);
+    return json({ ok: true, deleted: player, key, backend: backendName(env) });
   } catch (err) {
     return json({ ok: false, error: "Delete failed: " + String(err) }, 502);
   }
-
-  return json({ ok: true, deleted: player, key, backend: backendName(env) });
 }
 
 export async function onRequest(context) {
