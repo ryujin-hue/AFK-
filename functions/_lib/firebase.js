@@ -1,23 +1,34 @@
 /**
  * Firebase Realtime Database REST helper for Cloudflare Pages Functions.
  *
- * The browser never talks to Firebase directly. Every read/write goes through
+ * The browser never talks to Firebase directly. Every read and write goes through
  * these Pages Functions, which hold the credentials in environment variables:
  *
- *   FIREBASE_DB_URL      https://<project>-default-rtdb.<region>.firebasedatabase.app
- *   FIREBASE_DB_AUTH     legacy database secret, OAuth2 access token or ID token
- *   FIREBASE_SERVICE_ACCOUNT  (optional) service account JSON -> ID token minted here
- *   FIREBASE_API_KEY     (optional) only needed with FIREBASE_SERVICE_ACCOUNT
+ *   FIREBASE_DB_URL            https://<project>-default-rtdb.<region>.firebasedatabase.app
+ *   FIREBASE_DB_AUTH           legacy database secret, OAuth2 access token or Firebase ID token
+ *   FIREBASE_SERVICE_ACCOUNT   service account JSON, minified to one line
+ *   FIREBASE_API_KEY           Web API key, only used by the ID token path
  *
- * A legacy database secret is sent as ?auth=<secret>. A Google token
- * (ya29.* or a JWT) is sent as Authorization: Bearer <token>. With a service
- * account JSON we mint a short lived ID token ourselves (no npm dependency).
+ * Three credential shapes are supported:
+ *   1. legacy database secret  -> ?auth=<secret>          (rules enforced)
+ *   2. service account + key   -> Bearer <ID token>       (rules enforced, uid afk-monitor)
+ *   3. service account only    -> Bearer <OAuth2 token>   (admin access, rules bypassed)
+ *
+ * Path 3 exists because newer Spark projects no longer expose a database secret.
+ * The credential never leaves the Pages Function in any path.
  */
 
 const REQUEST_TIMEOUT_MS = 8000;
-const ID_TOKEN_TTL_MS = 50 * 60 * 1000;
+const TOKEN_TTL_MS = 50 * 60 * 1000;
 
-let cachedToken = { value: "", expiresAt: 0 };
+const OAUTH_ENDPOINT = "https://oauth2.googleapis.com/token";
+const IDENTITY_ENDPOINT =
+  "https://identitytoolkit.googleapis.com/v1/accounts:signInWithCustomToken";
+const RTDB_SCOPE = "https://www.googleapis.com/auth/firebase.database";
+const CUSTOM_TOKEN_AUDIENCE =
+  "https://identitytoolkit.googleapis.com/google.identity.identitytoolkit.v1.IdentityToolkit";
+
+const tokenCache = { id: { value: "", expiresAt: 0 }, access: { value: "", scope: "", expiresAt: 0 } };
 
 export function firebaseConfigured(env) {
   return !!(env && env.FIREBASE_DB_URL && String(env.FIREBASE_DB_URL).trim() !== "");
@@ -35,6 +46,7 @@ function baseUrl(env) {
 }
 
 function looksLikeToken(value) {
+  if (!value) return false;
   if (value.startsWith("ya29.")) return true;
   const parts = value.split(".");
   return parts.length === 3 && parts[0].startsWith("ey");
@@ -58,37 +70,27 @@ function base64Url(bytes) {
   return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
 
-async function mintIdToken(env) {
-  const raw = String(env.FIREBASE_SERVICE_ACCOUNT || "").trim();
-  if (!raw) return "";
+function encodeSegment(obj) {
+  return base64Url(new TextEncoder().encode(JSON.stringify(obj)));
+}
 
-  let service = null;
-  try {
-    service = JSON.parse(raw);
-  } catch (err) {
-    return "";
+function parseServiceAccount(raw) {
+  if (!raw) return null;
+  let value = raw;
+  if (typeof raw === "string") {
+    const trimmed = raw.trim();
+    if (!trimmed.startsWith("{")) return null;
+    try {
+      value = JSON.parse(trimmed);
+    } catch (err) {
+      return null;
+    }
   }
-  if (!service || !service.client_email || !service.private_key) return "";
+  if (!value || !value.client_email || !value.private_key) return null;
+  return value;
+}
 
-  const apiKey = String(env.FIREBASE_API_KEY || "").trim();
-  if (!apiKey) return "";
-
-  if (cachedToken.value && Date.now() < cachedToken.expiresAt) return cachedToken.value;
-
-  const issuedAt = Math.floor(Date.now() / 1000);
-  const header = { alg: "RS256", typ: "JWT" };
-  const payload = {
-    iss: service.client_email,
-    sub: service.client_email,
-    aud: "https://identitytoolkit.googleapis.com/google.identity.identitytoolkit.v1.IdentityToolkit",
-    iat: issuedAt,
-    exp: issuedAt + 3600,
-    uid: "afk-monitor",
-  };
-
-  const encode = (obj) => base64Url(new TextEncoder().encode(JSON.stringify(obj)));
-  const unsigned = encode(header) + "." + encode(payload);
-
+async function rsaSign(service, unsigned) {
   const key = await crypto.subtle.importKey(
     "pkcs8",
     pemToDer(service.private_key),
@@ -96,48 +98,151 @@ async function mintIdToken(env) {
     false,
     ["sign"]
   );
-  const signature = await crypto.subtle.sign("RSASSA-PKCS1-v1_5", key, new TextEncoder().encode(unsigned));
-  const customToken = unsigned + "." + base64Url(new Uint8Array(signature));
+  const signature = await crypto.subtle.sign(
+    "RSASSA-PKCS1-v1_5",
+    key,
+    new TextEncoder().encode(unsigned)
+  );
+  return new Uint8Array(signature);
+}
 
-  const response = await fetch(
-    "https://identitytoolkit.googleapis.com/v1/accounts:signInWithCustomToken?key=" + encodeURIComponent(apiKey),
-    {
+/**
+ * Mint a Google OAuth2 access token from a service account (JWT bearer flow).
+ * Used for Realtime Database admin access and for the Firebase Rules API.
+ */
+export async function mintServiceAccessToken(env, scope) {
+  const service = parseServiceAccount((env && env.FIREBASE_SERVICE_ACCOUNT) || "");
+  if (!service) return "";
+  const wanted = scope || RTDB_SCOPE;
+  const cached = tokenCache.access;
+  if (cached.value && cached.scope === wanted && Date.now() < cached.expiresAt) {
+    return cached.value;
+  }
+
+  const issuedAt = Math.floor(Date.now() / 1000);
+  const header = { alg: "RS256", typ: "JWT" };
+  const payload = {
+    iss: service.client_email,
+    sub: service.client_email,
+    aud: "https://oauth2.googleapis.com/token",
+    scope: wanted,
+    iat: issuedAt,
+    exp: issuedAt + 3600,
+  };
+  const unsigned = encodeSegment(header) + "." + encodeSegment(payload);
+  const signature = await rsaSign(service, unsigned);
+  const assertion = unsigned + "." + base64Url(signature);
+
+  const endpoint = String((env && env.FIREBASE_OAUTH_ENDPOINT) || OAUTH_ENDPOINT);
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+  try {
+    const response = await fetch(endpoint, {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body:
+        "grant_type=" +
+        encodeURIComponent("urn:ietf:params:oauth:grant-type:jwt-bearer") +
+        "&assertion=" +
+        encodeURIComponent(assertion),
+      signal: controller.signal,
+    });
+    if (!response.ok) return "";
+    const body = await response.json().catch(() => ({}));
+    const token = body && body.access_token ? String(body.access_token) : "";
+    if (token) {
+      tokenCache.access = { value: token, scope: wanted, expiresAt: Date.now() + TOKEN_TTL_MS };
+    }
+    return token;
+  } catch (err) {
+    return "";
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * Mint a Firebase ID token for the service account user (uid afk-monitor).
+ * The rules engine sees a normal authenticated user, so security rules apply.
+ */
+export async function mintIdToken(env) {
+  const service = parseServiceAccount((env && env.FIREBASE_SERVICE_ACCOUNT) || "");
+  if (!service) return "";
+  const apiKey = String((env && env.FIREBASE_API_KEY) || "").trim();
+  if (!apiKey) return "";
+
+  const cached = tokenCache.id;
+  if (cached.value && Date.now() < cached.expiresAt) return cached.value;
+
+  const issuedAt = Math.floor(Date.now() / 1000);
+  const header = { alg: "RS256", typ: "JWT" };
+  const payload = {
+    iss: service.client_email,
+    sub: service.client_email,
+    aud: CUSTOM_TOKEN_AUDIENCE,
+    iat: issuedAt,
+    exp: issuedAt + 3600,
+    uid: "afk-monitor",
+  };
+  const unsigned = encodeSegment(header) + "." + encodeSegment(payload);
+  const signature = await rsaSign(service, unsigned);
+  const customToken = unsigned + "." + base64Url(signature);
+
+  const endpoint = String((env && env.FIREBASE_IDENTITY_ENDPOINT) || IDENTITY_ENDPOINT);
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+  try {
+    const response = await fetch(endpoint + "?key=" + encodeURIComponent(apiKey), {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ token: customToken, returnSecureToken: true }),
-    }
-  );
-  if (!response.ok) return "";
-  const body = await response.json().catch(() => ({}));
-  const token = body && body.idToken ? String(body.idToken) : "";
-  if (token) {
-    cachedToken = { value: token, expiresAt: Date.now() + ID_TOKEN_TTL_MS };
+      signal: controller.signal,
+    });
+    if (!response.ok) return "";
+    const body = await response.json().catch(() => ({}));
+    const token = body && body.idToken ? String(body.idToken) : "";
+    if (token) tokenCache.id = { value: token, expiresAt: Date.now() + TOKEN_TTL_MS };
+    return token;
+  } catch (err) {
+    return "";
+  } finally {
+    clearTimeout(timer);
   }
-  return token;
 }
 
-async function authFor(env) {
+/**
+ * Work out how to authenticate against Realtime Database.
+ * mode: secret | token | id | admin | none
+ */
+export async function resolveAuth(env) {
   const raw = String((env && env.FIREBASE_DB_AUTH) || "").trim();
   if (raw) {
     if (raw.startsWith("{")) {
-      const minted = await mintIdToken(env);
-      if (minted) return { headers: { Authorization: "Bearer " + minted }, query: "" };
+      const scoped = Object.assign({}, env, { FIREBASE_SERVICE_ACCOUNT: raw });
+      const id = await mintIdToken(scoped);
+      if (id) return { headers: { Authorization: "Bearer " + id }, query: "", mode: "id" };
+      const access = await mintServiceAccessToken(scoped, RTDB_SCOPE);
+      if (access) return { headers: { Authorization: "Bearer " + access }, query: "", mode: "admin" };
+      return { headers: {}, query: "", mode: "none" };
     }
     if (looksLikeToken(raw)) {
-      return { headers: { Authorization: "Bearer " + raw }, query: "" };
+      return { headers: { Authorization: "Bearer " + raw }, query: "", mode: "token" };
     }
-    return { headers: {}, query: "?auth=" + encodeURIComponent(raw) };
+    return { headers: {}, query: "?auth=" + encodeURIComponent(raw), mode: "secret" };
   }
 
-  const minted = await mintIdToken(env);
-  if (minted) return { headers: { Authorization: "Bearer " + minted }, query: "" };
-  return { headers: {}, query: "" };
+  if (parseServiceAccount((env && env.FIREBASE_SERVICE_ACCOUNT) || "")) {
+    const id = await mintIdToken(env);
+    if (id) return { headers: { Authorization: "Bearer " + id }, query: "", mode: "id" };
+    const access = await mintServiceAccessToken(env, RTDB_SCOPE);
+    if (access) return { headers: { Authorization: "Bearer " + access }, query: "", mode: "admin" };
+  }
+
+  return { headers: {}, query: "", mode: "none" };
 }
 
-export async function firebaseRequest(env, method, path, body) {
-  const auth = await authFor(env);
+async function perform(env, auth, method, path, body) {
   const url = baseUrl(env) + path + auth.query;
-
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
   try {
@@ -147,7 +252,6 @@ export async function firebaseRequest(env, method, path, body) {
       signal: controller.signal,
     };
     if (body !== undefined) init.body = JSON.stringify(body);
-
     const response = await fetch(url, init);
     const text = await response.text();
     let parsed = null;
@@ -158,17 +262,34 @@ export async function firebaseRequest(env, method, path, body) {
         parsed = text;
       }
     }
-    if (!response.ok) {
-      const message =
-        parsed && typeof parsed === "object" && parsed.error
-          ? parsed.error
-          : "HTTP " + response.status;
-      throw new Error("Firebase RTDB: " + message);
-    }
-    return parsed;
+    return { ok: response.ok, status: response.status, parsed };
   } finally {
     clearTimeout(timer);
   }
+}
+
+export async function firebaseRequest(env, method, path, body) {
+  let auth = await resolveAuth(env);
+  let result = await perform(env, auth, method, path, body);
+
+  /* A 401/403 with a database secret usually means the secret rotated.
+     If a service account is available, retry once with an admin token. */
+  if ((result.status === 401 || result.status === 403) && auth.mode !== "admin") {
+    const access = await mintServiceAccessToken(env, RTDB_SCOPE);
+    if (access) {
+      auth = { headers: { Authorization: "Bearer " + access }, query: "", mode: "admin" };
+      result = await perform(env, auth, method, path, body);
+    }
+  }
+
+  if (!result.ok) {
+    const message =
+      result.parsed && typeof result.parsed === "object" && result.parsed.error
+        ? result.parsed.error
+        : "HTTP " + result.status;
+    throw new Error("Firebase RTDB: " + message);
+  }
+  return result.parsed;
 }
 
 export async function firebaseGetPlayer(env, key) {
@@ -178,6 +299,10 @@ export async function firebaseGetPlayer(env, key) {
 
 export async function firebasePatchPlayer(env, key, patch) {
   return firebaseRequest(env, "PATCH", "/players/" + encodeURIComponent(key) + ".json", patch);
+}
+
+export async function firebasePutPlayer(env, key, record) {
+  return firebaseRequest(env, "PUT", "/players/" + encodeURIComponent(key) + ".json", record);
 }
 
 export async function firebaseDeletePlayer(env, key) {

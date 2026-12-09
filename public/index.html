@@ -253,6 +253,7 @@ select.input {
 }
 .backend-tag.is-firebase { color: var(--lime); border-color: rgba(184, 255, 59, 0.4); }
 .backend-tag.is-kv { color: var(--amber); border-color: rgba(255, 176, 32, 0.4); }
+.backend-tag.is-degraded { color: var(--crimson); border-color: rgba(255, 71, 87, 0.45); }
 
 .admin-key {
   display: none;
@@ -903,8 +904,15 @@ select.input {
 
         if (el.backendTag) {
           var isFirebase = data.backend === "firebase";
-          el.backendTag.textContent = isFirebase ? "Firebase RTDB" : "Cloudflare KV";
-          el.backendTag.className = "backend-tag " + (isFirebase ? "is-firebase" : "is-kv");
+          var degraded = !!data.degraded;
+          el.backendTag.textContent = isFirebase
+            ? (degraded ? "Firebase RTDB (KV fallback)" : "Firebase RTDB")
+            : "Cloudflare KV";
+          el.backendTag.className =
+            "backend-tag " + (isFirebase && !degraded ? "is-firebase" : degraded ? "is-degraded" : "is-kv");
+          el.backendTag.title = degraded
+            ? "Firebase ralat, KV fallback: " + (data.lastError || "tidak diketahui")
+            : "Sumber data";
         }
         detectAlerts();
         render();

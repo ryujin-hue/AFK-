@@ -27,6 +27,9 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Unit tests (mock Realtime Database)
+        run: npm test
+
       - name: Deploy Pages
         run: npx wrangler pages deploy --project-name afk-monitor --branch main --commit-dirty=true
         env:

@@ -27,7 +27,7 @@ Dashboard (public/index.html) polls /api/status every 10 s (cache: no-store)
 
 | Piece | Role |
 | --- | --- |
-| `functions/_lib/firebase.js` | Firebase REST client + auth (legacy secret, OAuth2 token or service account → ID token) |
+| `functions/_lib/firebase.js` | Firebase REST client + three auth modes: legacy secret, service account → OAuth2 token (admin) or service account + Web API key → ID token (rules enforced) |
 | `functions/_lib/store.js` | Unified store: Firebase primary, Cloudflare KV fallback for the migration window |
 | `functions/api/*.js` | The three endpoints the client and dashboard talk to |
 | `firebase.rules.json` | Spark-safe RTDB rules: nothing is public, writes require auth |
@@ -36,38 +36,76 @@ Dashboard (public/index.html) polls /api/status every 10 s (cache: no-store)
 
 ## Part 1 — Firebase Realtime Database on the Spark (no-cost) plan
 
-### 1.1 Create the project
+### 1.0 This project, ready to connect
+
+| Item | Value |
+| --- | --- |
+| Firebase project id | `tgsa-d6585` |
+| Database instance | `tgsa-d6585-default-rtdb` |
+| Region | `asia-southeast1` |
+| Database URL | `https://tgsa-d6585-default-rtdb.asia-southeast1.firebasedatabase.app` |
+| Rules file | `firebase.rules.json` |
+| Backend credential | service account JSON — one secret, no Web API key required |
+
+```
+https://tgsa-d6585-default-rtdb.asia-southeast1.firebasedatabase.app
+```
+
+> The short alias `https://tgsa-d6585-default-rtdb.firebaseio.com` is **not** the address of this database. It answers `404` with a `correctUrl` hint, because the instance lives in `asia-southeast1`. Always use the `.firebasedatabase.app` host.
+
+### 1.1 Create the project (skip if the project already exists)
 
 1. Open [console.firebase.google.com](https://console.firebase.google.com) → **Add project**.
-2. Project name: `afk-monitor` (any name works). Analytics **off** (not needed, and it keeps you inside the Spark plan).
-3. After the project is ready: **Build → Realtime Database → Create Database**.
-   - Location: pick the one closest to your players (for Malaysia/Singapore: `asia-southeast1`).
-   - Security rules: **Start in locked mode**.
-4. Copy the **Database URL** shown on the Data tab:
-   - New projects: `https://<project>-default-rtdb.asia-southeast1.firebasedatabase.app`
-   - Older projects: `https://<project>.firebaseio.com`
+2. Analytics **off** (not needed, and it keeps you inside the Spark plan).
+3. **Build → Realtime Database → Create Database**: location closest to your players
+   (Malaysia/Singapore → `asia-southeast1`), security rules **Start in locked mode**.
+4. Copy the **Database URL** from the Data tab — it always ends in
+   `.firebasedatabase.app` for the region you picked.
 
 ### 1.2 Lock down the rules
 
-**Realtime Database → Rules tab** → paste the contents of `firebase.rules.json` → **Publish**.
+**Console route:** Realtime Database → **Rules tab** → paste the contents of
+`firebase.rules.json` → **Publish**.
 
-Every read and write requires an authenticated request (`"auth != null"`), so the database is never public. Your dashboard still works because the Pages Function authenticates server-side.
+**Script route** (needs a service account, see 1.3):
+
+```
+node tools/publish-firebase-rules.mjs --project tgsa-d6585 --service-account ./service-account.json
+```
+
+Every read and write requires an authenticated request (`"auth != null"`), so the database
+is never public. Your dashboard still works because the Pages Function authenticates
+server-side.
 
 ### 1.3 Get credentials
 
-Pick **one** of the two paths:
-
-**Path A — service account (recommended, works for every new Spark project)**
+**Path A — service account (recommended, works on every new Spark project)**
 
 1. **Project settings → Service accounts → Generate new private key** (downloads a JSON file).
-2. **Project settings → General → Web API Key** → copy the key.
-3. Keep the JSON file safe. Its three fields are used: `client_email`, `private_key`, `project_id`.
+2. Keep the JSON safe. Only three fields are used: `client_email`, `private_key`,
+   `project_id`.
 
-The backend mints a short-lived ID token itself (RS256 custom token → Identity Toolkit) and caches it for 50 minutes — no npm dependency, no admin SDK.
+This is the only credential the backend needs. The Pages Function mints a short lived OAuth2
+access token from the service account (RS256 JWT bearer flow) and caches it for 50 minutes —
+no npm dependency, no admin SDK.
 
 **Path B — legacy database secret (older projects only)**
 
-Realtime Database → **Secret** tab → copy the secret. Newer projects no longer show this tab, so use Path A if the secret is missing.
+Realtime Database → **Secret** tab → copy the secret. Newer projects no longer show this tab,
+so use Path A if the secret is missing. The secret is sent as `?auth=<secret>`.
+
+**Path C — Web API key (optional)**
+
+**Project settings → General → Web API Key**. With it the backend mints a Firebase **ID token**
+instead, so the request is seen by the rules engine as a normal authenticated user and the
+security rules are enforced. Without it the backend uses admin access, which is still safe
+(the token never leaves the Pages Function) but bypasses the rules.
+
+| Credential in the Pages env | Rules behaviour |
+| --- | --- |
+| `FIREBASE_DB_AUTH` = legacy secret | enforced |
+| `FIREBASE_SERVICE_ACCOUNT` + `FIREBASE_API_KEY` | enforced |
+| `FIREBASE_SERVICE_ACCOUNT` only | admin access (rules bypassed, still private) |
 
 ### 1.4 Cloudflare Pages environment variables
 
@@ -76,41 +114,60 @@ Realtime Database → **Secret** tab → copy the secret. Newer projects no long
 | Variable | Type | Value |
 | --- | --- | --- |
 | `API_SECRET` | Secret | your existing 32+ character secret |
-| `FIREBASE_DB_URL` | Text | `https://<project>-default-rtdb.<region>.firebasedatabase.app` |
-| `FIREBASE_DB_AUTH` | Secret | legacy database secret (Path B) **or** an OAuth2 access token (`ya29.…`) |
+| `FIREBASE_DB_URL` | Text | `https://tgsa-d6585-default-rtdb.asia-southeast1.firebasedatabase.app` |
 | `FIREBASE_SERVICE_ACCOUNT` | Secret | service account JSON, minified to one line (Path A) |
-| `FIREBASE_API_KEY` | Secret | Web API key — only needed with Path A |
+| `FIREBASE_DB_AUTH` | Secret | legacy database secret (Path B) — optional |
+| `FIREBASE_API_KEY` | Secret | Web API key (Path C) — optional |
 | `FIREBASE_STRICT` | Text | `true` to forbid the KV fallback |
 
 Service account JSON on one line (minified, no newlines):
 
-```bash
+```
 node -e "const j=require('./service-account.json');console.log(JSON.stringify(j))"
 ```
 
 From the CLI instead:
 
-```bash
-npx wrangler pages secret put FIREBASE_DB_AUTH --project-name afk-monitor
+```
 npx wrangler pages secret put FIREBASE_SERVICE_ACCOUNT --project-name afk-monitor
+npx wrangler pages secret put FIREBASE_DB_AUTH --project-name afk-monitor
 npx wrangler pages secret put FIREBASE_API_KEY --project-name afk-monitor
 ```
 
+`FIREBASE_DB_URL` is plain text and can be typed into the dashboard, or set with
+`npx wrangler pages secret put FIREBASE_DB_URL --project-name afk-monitor`.
+
 Then **redeploy** so the new variables are picked up:
 
-```bash
+```
 npx wrangler pages deploy --project-name afk-monitor --branch main
 ```
 
-### 1.5 Verify
+### 1.5 Move the existing players over
 
-```bash
+The store is empty on day one, so the players that live in Cloudflare KV today are copied
+across with the migration script (it writes each record with PUT, history included):
+
+```
+node tools/migrate-to-firebase.mjs --project tgsa-d6585 --service-account ./service-account.json \
+  --source https://afk-monitor.pages.dev/api/status
+```
+
+Add `--dry-run` first to preview the list. The script reads the live dashboard endpoint, so
+run it **before** the switch if you want to preview, and **after** the switch to confirm.
+
+### 1.6 Verify
+
+```
 curl -s https://afk-monitor.pages.dev/api/status
 ```
 
-The response carries `"backend": "firebase"` once the variables are active. The dashboard toolbar shows the same badge (**Firebase RTDB** in lime, **Cloudflare KV** in amber) so you always know which store is live.
+The response carries `"backend": "firebase"` once the variables are active, plus
+`"effective"` and `"degraded"`. The dashboard toolbar shows the same badge
+(**Firebase RTDB** in lime, **Firebase RTDB (KV fallback)** in red during a Firebase outage,
+**Cloudflare KV** in amber while the fallback is active).
 
-### 1.6 Spark limits and how this design stays inside them
+### 1.7 Spark limits and how this design stays inside them
 
 | Spark limit | How the design stays under it |
 | --- | --- |
@@ -121,9 +178,20 @@ The response carries `"backend": "firebase"` once the variables are active. The 
 
 If you run many dashboards, raise the dashboard refresh interval (10 s → 15–30 s) to cut download traffic.
 
-### 1.7 Migration note (KV fallback)
+### 1.8 The KV fallback (and when to switch it off)
 
-The store uses Firebase whenever `FIREBASE_DB_URL` is set. Until then it falls back to the old Cloudflare KV binding so an existing deployment keeps working with no downtime. Set `FIREBASE_STRICT=true` (or remove the KV binding) once Firebase is verified to make the switch final.
+The store uses Firebase whenever `FIREBASE_DB_URL` is set, and falls back to the old
+Cloudflare KV binding in two situations:
+
+1. **Migration window** — the variables are not set yet, so an existing deployment keeps working
+   with no downtime.
+2. **Short Firebase outage** — if a Firebase call fails, the same request is served from KV and
+   the dashboard badge turns red. Nothing goes dark while Firebase recovers.
+
+Set `FIREBASE_STRICT=true` to remove the fallback entirely: a Firebase error then becomes a
+visible error instead of a silent fallback. Remove the KV binding in
+`wrangler.jsonc` once Firebase is verified and you want the switch to be final.
+
 
 ---
 
@@ -162,6 +230,7 @@ The store uses Firebase whenever `FIREBASE_DB_URL` is set. Until then it falls b
 git clone https://github.com/ryujin-hue/AFK-.git
 cd AFK-
 npm install
+npm test        # 10 unit tests against a mock Realtime Database
 export CLOUDFLARE_API_TOKEN=...
 export CLOUDFLARE_ACCOUNT_ID=...
 npx wrangler pages deploy --project-name afk-monitor --branch main
@@ -207,7 +276,7 @@ Header `x-api-key: <API_SECRET>`. Writes `/players/<sanitizedName>` on Firebase 
 
 ### `GET /api/status`
 
-`Cache-Control: no-store`. Reads `/players.json`, drops records older than 24 h, sorts online first then by latest `updatedAt`, and reports `online` / `offline` / `disconnects` / `expired` / `backend`.
+`Cache-Control: no-store`. Reads `/players.json`, drops records older than 24 h, sorts online first then by latest `updatedAt`, and reports `online` / `offline` / `disconnects` / `expired` / `backend` plus `effective` / `degraded` / `lastError` — the last three tell you whether Firebase answered or the KV fallback did.
 
 ### `DELETE /api/delete?player=<name>`
 
@@ -223,7 +292,7 @@ Header `x-api-key: <API_SECRET>`. Deletes `/players/<sanitizedName>`.
 
 **Dashboard refresh interval.** The dashboard polls the Pages Function every 10 s (`REFRESH_MS` in `public/index.html`). Raise it to 15–30 s if you run many dashboards — that is what drives Firebase download traffic.
 
-**Webhook live-edit mode.** Turn **Edit Mesej Status (Anti-Spam)** on when the channel gets noisy: the first periodic report posts a message and remembers its id, later periodic reports `PATCH@@ that message, and critical events always post a new message so push notifications still fire.
+**Webhook live-edit mode.** Turn **Edit Mesej Status (Anti-Spam)** on when the channel gets noisy: the first periodic report posts a message and remembers its id, later periodic reports `PATCH` that message, and critical events always post a new message so push notifications still fire.
 
 **Ping warning.** Fires above **250 ms** with a 5-minute cooldown. The Discord ping id is attached **only** to critical alerts.
 
@@ -231,17 +300,27 @@ Header `x-api-key: <API_SECRET>`. Deletes `/players/<sanitizedName>`.
 
 ## Testing checklist (Delta Android + Firebase + Discord + Pages)
 
-1. **Integrasi** → paste the API secret, enable the dashboard toggle. **Utama → Mula Laporan** → the card appears in seconds.
-2. Toolbar badge shows **Firebase RTDB** once `FIREBASE_DB_URL` is set (it shows **Cloudflare KV** while the fallback is active).
-3. **Utama → Reset Sesi** → the dashboard timer snaps to `0j 00m 00s` immediately.
-4. Idle ~2 minutes → the anti-AFK counter rises by **1**, not several (cooldown proven).
-5. Get kicked → the dashboard flips OFFLINE within seconds with the **real Roblox message** and the rotation counter increases.
-6. **Uji Webhook Discord** → the toast shows the exact HTTP status (`200`/`204` or the raw error code).
-7. **Edit Mesej Status** on → the first periodic report creates a message, the next one edits it, a disconnect creates a new one.
-8. **Server Hop** → the client joins another public server of the same game.
-9. Stop the session → the daily summary shows total time, anti-AFK count and disconnects.
-10. Block the network → after three reports the UI shows **Degraded** and an amber embed is sent.
-11. Firebase console → **Realtime Database → Data** shows `/players/<name>` updating live, and the rules reject an unauthenticated read.
+**Backend first (no game needed):**
+
+1. `npm test` → 10/10 green (mock Realtime Database + mock Google token endpoints).
+2. `node tools/publish-firebase-rules.mjs --project tgsa-d6585 --service-account ./sa.json` → *OK - rules diterbitkan*.
+3. `node tools/migrate-to-firebase.mjs --project tgsa-d6585 --service-account ./sa.json` → the existing player shows up in the Firebase console.
+4. `curl -s https://afk-monitor.pages.dev/api/status | head -c 200` → `"backend":"firebase"` and `"degraded":false`.
+5. `curl -s https://tgsa-d6585-default-rtdb.asia-southeast1.firebasedatabase.app/players.json` → *Permission denied* — the database stays private without a credential.
+
+**On the device (Delta Android):**
+
+6. **Integrasi** → paste the API secret, enable the dashboard toggle. **Utama → Mula Laporan** → the card appears in seconds.
+7. Toolbar badge shows **Firebase RTDB** (lime). It turns red **Firebase RTDB (KV fallback)** only while Firebase itself is failing.
+8. **Utama → Reset Sesi** → the dashboard timer snaps to `0j 00m 00s` immediately.
+9. Idle ~2 minutes → the anti-AFK counter rises by **1**, not several (cooldown proven).
+10. Get kicked → the dashboard flips OFFLINE within seconds with the **real Roblox message** and the rotation counter increases.
+11. **Uji Webhook Discord** → the toast shows the exact HTTP status (`200`/`204` or the raw error code).
+12. **Edit Mesej Status** on → the first periodic report creates a message, the next one edits it, a disconnect creates a new one.
+13. **Server Hop** → the client joins another public server of the same game.
+14. Stop the session → the daily summary shows total time, anti-AFK count and disconnects.
+15. Block the network → after three reports the UI shows **Degraded** and an amber embed is sent.
+16. Firebase console → **Realtime Database → Data** shows `/players/<name>` updating live, and the rules reject an unauthenticated read.
 
 ---
 

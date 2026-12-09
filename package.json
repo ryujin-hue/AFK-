@@ -7,10 +7,12 @@
   "scripts": {
     "dev": "wrangler pages dev public",
     "deploy": "wrangler pages deploy --project-name afk-monitor --commit-dirty=true",
-    "deploy:prod": "wrangler pages deploy --project-name afk-monitor --branch main --commit-dirty=true"
+    "deploy:prod": "wrangler pages deploy --project-name afk-monitor --branch main --commit-dirty=true",
+    "test": "node --test tests/*.test.mjs"
   },
   "devDependencies": {
     "libsodium-wrappers-sumo": "^0.8.4",
     "wrangler": "4.152.0"
-  }
+  },
+  "type": "module"
 }

@@ -9,7 +9,7 @@
  *             max(3, intervalMin * 1.5 + 1) minutes.
  */
 
-import { backendName, listPlayers } from "../_lib/store.js";
+import { backendName, listPlayers, storageHealth } from "../_lib/store.js";
 
 const MAX_AGE_MS = 24 * 60 * 60 * 1000;
 
@@ -29,7 +29,19 @@ export async function onRequestGet(context) {
   try {
     raw = await listPlayers(env);
   } catch (err) {
-    return json({ ok: false, error: "Read failed: " + String(err), players: [] }, 502);
+    const health = storageHealth(env);
+    return json(
+      {
+        ok: false,
+        error: "Read failed: " + String(err),
+        backend: health.backend,
+        effective: health.effective,
+        degraded: health.degraded,
+        lastError: health.lastError,
+        players: [],
+      },
+      502
+    );
   }
 
   const now = Date.now();
@@ -61,6 +73,8 @@ export async function onRequestGet(context) {
     return (b.updatedAt || 0) - (a.updatedAt || 0);
   });
 
+  const health = storageHealth(env);
+
   return json({
     ok: true,
     count: players.length,
@@ -68,7 +82,10 @@ export async function onRequestGet(context) {
     offline: players.filter((p) => isOffline(p)).length,
     disconnects: players.reduce((sum, p) => sum + (Number(p.disconnects) || 0), 0),
     expired,
-    backend: backendName(env),
+    backend: health.backend,
+    effective: health.effective,
+    degraded: health.degraded,
+    lastError: health.lastError,
     serverTime: now,
     players,
   });
