@@ -31,7 +31,7 @@ export function startMockGoogle() {
       if (url.pathname === "/refresh") {
         const raw = JSON.parse(body || "{}");
         state.refreshes.push({ refreshToken: raw.refresh_token, grant: raw.grant_type });
-        return send(200, { idToken: "mock-anon-id-" + state.refreshes.length, refreshToken: raw.refresh_token, expiresIn: 3600 });
+        return send(200, { id_token: "mock-anon-id-" + state.refreshes.length, refresh_token: raw.refresh_token, expires_in: 3600 });
       }
 
       if (url.pathname === "/identity") {

@@ -68,6 +68,20 @@ const env = { FIREBASE_DB_URL: dbUrl };
 if (args.secret) env.FIREBASE_DB_AUTH = args.secret;
 else if (process.env.FIREBASE_DB_AUTH) env.FIREBASE_DB_AUTH = process.env.FIREBASE_DB_AUTH;
 
+if (args["api-key"]) env.FIREBASE_API_KEY = args["api-key"];
+else if (process.env.FIREBASE_API_KEY) env.FIREBASE_API_KEY = process.env.FIREBASE_API_KEY;
+
+if (args["refresh-token"]) {
+  env.FIREBASE_AUTH_REFRESH_TOKEN = args["refresh-token"];
+} else if (process.env.FIREBASE_AUTH_REFRESH_TOKEN) {
+  env.FIREBASE_AUTH_REFRESH_TOKEN = process.env.FIREBASE_AUTH_REFRESH_TOKEN;
+} else {
+  const authFile = path.resolve(process.cwd(), ".firebase_auth");
+  if (fs.existsSync(authFile)) {
+    env.FIREBASE_AUTH_REFRESH_TOKEN = fs.readFileSync(authFile, "utf8").trim();
+  }
+}
+
 if (args["service-account"]) {
   const file = path.resolve(process.cwd(), args["service-account"]);
   if (!fs.existsSync(file)) fail("Fail service account tidak dijumpai: " + file);
@@ -76,8 +90,8 @@ if (args["service-account"]) {
   env.FIREBASE_SERVICE_ACCOUNT = process.env.FIREBASE_SERVICE_ACCOUNT;
 }
 
-if (!env.FIREBASE_DB_AUTH && !env.FIREBASE_SERVICE_ACCOUNT) {
-  fail("Sediakan --secret <database secret> atau --service-account <fail>.");
+if (!env.FIREBASE_DB_AUTH && !env.FIREBASE_SERVICE_ACCOUNT && !env.FIREBASE_AUTH_REFRESH_TOKEN) {
+  fail("Sediakan --secret <database secret>, --service-account <fail> atau --refresh-token <token>.");
 }
 if (process.env.FIREBASE_API_KEY) env.FIREBASE_API_KEY = process.env.FIREBASE_API_KEY;
 

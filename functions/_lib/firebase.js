@@ -25,8 +25,7 @@ const OAUTH_ENDPOINT = "https://oauth2.googleapis.com/token";
 const IDENTITY_ENDPOINT =
   "https://identitytoolkit.googleapis.com/v1/accounts:signInWithCustomToken";
 const RTDB_SCOPE = "https://www.googleapis.com/auth/firebase.database";
-const ANON_REFRESH_ENDPOINT =
-  "https://identitytoolkit.googleapis.com/v1/accounts:signInWithRefreshToken";
+const ANON_REFRESH_ENDPOINT = "https://securetoken.googleapis.com/v1/token";
 const CUSTOM_TOKEN_AUDIENCE =
   "https://identitytoolkit.googleapis.com/google.identity.identitytoolkit.v1.IdentityToolkit";
 
@@ -229,7 +228,7 @@ export async function mintAnonymousIdToken(env) {
   const cached = tokenCache.id.anon;
   if (cached.value && Date.now() < cached.expiresAt) return cached.value;
 
-  const endpoint = String((env && env.FIREBASE_IDENTITY_ENDPOINT) || ANON_REFRESH_ENDPOINT);
+  const endpoint = String((env && env.FIREBASE_SECURETOKEN_ENDPOINT) || ANON_REFRESH_ENDPOINT);
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
   try {
@@ -241,7 +240,7 @@ export async function mintAnonymousIdToken(env) {
     });
     if (!response.ok) return "";
     const body = await response.json().catch(() => ({}));
-    const token = body && body.idToken ? String(body.idToken) : "";
+    const token = body && (body.id_token || body.access_token) ? String(body.id_token || body.access_token) : "";
     if (token) tokenCache.id.anon = { value: token, expiresAt: Date.now() + TOKEN_TTL_MS };
     return token;
   } catch (err) {

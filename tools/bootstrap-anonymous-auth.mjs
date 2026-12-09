@@ -14,7 +14,7 @@
  * The refresh token renews the ID token forever, so no extra account is made.
  */
 
-const IDENTITY = "https://identitytoolkit.googleapis.com/v1/accounts";
+const IDENTITY = "https://identitytoolkit.googleapis.com/v1/accounts:";
 
 function parseArgs(argv) {
   const out = {};
@@ -46,7 +46,7 @@ const dbUrl =
   "https://" + project + "-default-rtdb." + region + ".firebasedatabase.app";
 
 console.log("1. Mencipta sesi anonim ...");
-const signUp = await fetch(IDENTITY + "/signUp?key=" + encodeURIComponent(apiKey), {
+const signUp = await fetch(IDENTITY + "signUp?key=" + encodeURIComponent(apiKey), {
   method: "POST",
   headers: { "content-type": "application/json" },
   body: JSON.stringify({ returnSecureToken: true }),

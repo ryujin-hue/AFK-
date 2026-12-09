@@ -143,7 +143,7 @@ test("an anonymous refresh token renews the ID token without a service account",
     FIREBASE_SERVICE_ACCOUNT: "",
     FIREBASE_API_KEY: "test-web-key",
     FIREBASE_AUTH_REFRESH_TOKEN: "mock-refresh-token",
-    FIREBASE_IDENTITY_ENDPOINT: google.url + "/refresh",
+    FIREBASE_SECURETOKEN_ENDPOINT: google.url + "/refresh",
   });
 
   const res = await onRequestPost({
