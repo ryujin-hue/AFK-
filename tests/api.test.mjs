@@ -42,7 +42,7 @@ function makeKv(initial) {
 
 async function setup() {
   const rtdb = await startMockRtdb({ secret: "test-secret" });
-  const google = await startMockGoogle();
+  const google = await startMockGoogle({ onToken: (token) => rtdb.state.validTokens.add(token) });
   const base = {
     API_SECRET,
     FIREBASE_DB_URL: rtdb.url,
@@ -132,7 +132,8 @@ test("service account plus API key mints an ID token so the rules still apply", 
   assert.equal(google.state.tokens.length, 0);
 
   const call = rtdb.state.calls.find((c) => c.path.indexOf("/players/") === 0);
-  assert.ok(call.header.indexOf("Bearer mock-id-") === 0);
+  assert.ok(call.query.indexOf("auth=mock-id-") !== -1);
+  assert.equal(call.header, "");
 
   await rtdb.stop();
 });
@@ -159,7 +160,8 @@ test("an anonymous refresh token renews the ID token without a service account",
   assert.equal(google.state.identities.length, 0);
 
   const call = rtdb.state.calls.find((c) => c.path.indexOf("/players/") === 0);
-  assert.ok(call.header.indexOf("Bearer mock-anon-id-") === 0);
+  assert.ok(call.query.indexOf("auth=mock-anon-id-") !== -1);
+  assert.equal(call.header, "");
 
   await rtdb.stop();
 });

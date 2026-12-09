@@ -5,7 +5,8 @@ import http from "node:http";
  *   POST /token     OAuth2 JWT bearer exchange  (service account -> access token)
  *   POST /identity  signInWithCustomToken       (custom token -> Firebase ID token)
  */
-export function startMockGoogle() {
+export function startMockGoogle(options) {
+  const opts = options || {};
   const state = { tokens: [], identities: [], refreshes: [] };
 
   const server = http.createServer((req, res) => {
@@ -31,7 +32,9 @@ export function startMockGoogle() {
       if (url.pathname === "/refresh") {
         const raw = JSON.parse(body || "{}");
         state.refreshes.push({ refreshToken: raw.refresh_token, grant: raw.grant_type });
-        return send(200, { id_token: "mock-anon-id-" + state.refreshes.length, refresh_token: raw.refresh_token, expires_in: 3600 });
+        const anonId = "mock-anon-id-" + state.refreshes.length;
+        if (typeof opts.onToken === "function") opts.onToken(anonId);
+        return send(200, { id_token: anonId, refresh_token: raw.refresh_token, expires_in: 3600 });
       }
 
       if (url.pathname === "/identity") {
@@ -40,6 +43,7 @@ export function startMockGoogle() {
         const payload = JSON.parse(Buffer.from(parts[1], "base64url").toString("utf8"));
         const idToken = "mock-id-" + payload.uid + "-" + state.identities.length;
         state.identities.push({ payload, idToken, key: url.searchParams.get("key") });
+        if (typeof opts.onToken === "function") opts.onToken(idToken);
         return send(200, { idToken, refreshToken: "mock-refresh", expiresIn: 3600 });
       }
 

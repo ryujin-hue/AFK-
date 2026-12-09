@@ -121,6 +121,8 @@ from it (RS256 JWT bearer flow) and caches it for 50 minutes — no npm dependen
 The refresh token renews the ID token forever, so no extra account is created and the rules
 still apply (`auth != null`).
 
+> **Transport note:** Realtime Database accepts a Firebase **ID token only as `?auth=<token>`** — putting it in an `Authorization: Bearer` header answers *401 Unauthorized request*. Only an OAuth2 access token (the service-account admin token, `ya29.…`) belongs in the Bearer header. The backend handles both automatically.
+
 | Credential in the Pages env | Auth sent to RTDB | Rules |
 | --- | --- | --- |
 | `FIREBASE_DB_AUTH` = legacy secret | `?auth=<secret>` | enforced |

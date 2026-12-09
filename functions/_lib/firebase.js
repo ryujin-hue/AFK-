@@ -260,27 +260,32 @@ export async function resolveAuth(env) {
     if (raw.startsWith("{")) {
       const scoped = Object.assign({}, env, { FIREBASE_SERVICE_ACCOUNT: raw });
       const id = await mintIdToken(scoped);
-      if (id) return { headers: { Authorization: "Bearer " + id }, query: "", mode: "id" };
+      if (id) return { headers: {}, query: "?auth=" + encodeURIComponent(id), mode: "id" };
       const access = await mintServiceAccessToken(scoped, RTDB_SCOPE);
       if (access) return { headers: { Authorization: "Bearer " + access }, query: "", mode: "admin" };
       return { headers: {}, query: "", mode: "none" };
     }
-    if (looksLikeToken(raw)) {
+    /* Realtime Database accepts a Firebase ID token only as ?auth=<token>.
+       An OAuth2 access token (ya29.*) is sent as "Authorization: Bearer". */
+    if (raw.startsWith("ya29.")) {
       return { headers: { Authorization: "Bearer " + raw }, query: "", mode: "token" };
+    }
+    if (looksLikeToken(raw)) {
+      return { headers: {}, query: "?auth=" + encodeURIComponent(raw), mode: "token" };
     }
     return { headers: {}, query: "?auth=" + encodeURIComponent(raw), mode: "secret" };
   }
 
   if (parseServiceAccount((env && env.FIREBASE_SERVICE_ACCOUNT) || "")) {
     const id = await mintIdToken(env);
-    if (id) return { headers: { Authorization: "Bearer " + id }, query: "", mode: "id" };
+    if (id) return { headers: {}, query: "?auth=" + encodeURIComponent(id), mode: "id" };
     const access = await mintServiceAccessToken(env, RTDB_SCOPE);
     if (access) return { headers: { Authorization: "Bearer " + access }, query: "", mode: "admin" };
   }
 
   /* Anonymous session: the refresh token is renewed, no new account is made. */
   const anon = await mintAnonymousIdToken(env);
-  if (anon) return { headers: { Authorization: "Bearer " + anon }, query: "", mode: "id" };
+  if (anon) return { headers: {}, query: "?auth=" + encodeURIComponent(anon), mode: "id" };
 
   return { headers: {}, query: "", mode: "none" };
 }

@@ -14,7 +14,7 @@ export function startMockRtdb(options) {
   const opts = options || {};
   const secret = opts.secret || "test-secret";
   const allowBearer = opts.allowBearer !== false;
-  const state = { data: new Map(), calls: [], failWith: 0 };
+  const state = { data: new Map(), calls: [], failWith: 0, validTokens: new Set([secret]) };
 
   const server = http.createServer((req, res) => {
     let body = "";
@@ -24,7 +24,7 @@ export function startMockRtdb(options) {
       const queryAuth = url.searchParams.get("auth");
       const header = req.headers.authorization || "";
       const bearer = header.replace(/^Bearer\s+/i, "");
-      const authorized = queryAuth === secret || (allowBearer && bearer.length > 0);
+      const authorized = state.validTokens.has(queryAuth) || (allowBearer && bearer.length > 0);
       state.calls.push({
         method: req.method,
         path: url.pathname,
