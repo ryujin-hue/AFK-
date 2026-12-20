@@ -1,0 +1,13 @@
+# Cloudflare Pages local dev variables.
+# Copy this file to .dev.vars and fill in your own values.
+# .dev.vars is read by `wrangler pages dev` and is NOT committed.
+
+# Secret shared with afk-monitor.lua (header x-api-key).
+API_SECRET=change-me-to-a-long-random-string
+
+# Firebase Realtime Database credential used by the Pages Functions.
+# Firebase Console -> Project settings -> Service accounts -> Database secrets.
+FIREBASE_DB_AUTH=change-me-to-the-firebase-database-secret
+
+# Optional. Defaults to https://tgsa-d6585-default-rtdb.asia-southeast1.firebasedatabase.app
+# FIREBASE_DB_URL=

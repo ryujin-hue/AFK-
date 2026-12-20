@@ -1,1289 +1,1323 @@
 <!DOCTYPE html>
 <html lang="ms">
 <head>
-<meta charset="utf-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-<meta name="theme-color" content="#070913" />
-<title>AFK Monitor — Papan Pemantau</title>
-<link rel="preconnect" href="https://fonts.googleapis.com" />
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;900&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#07080B">
+<meta name="description" content="AFK MONITOR - Command Deck. Papan pemantau AFK Roblox masa nyata dengan Firebase Realtime Database.">
+<title>AFK MONITOR - Command Deck</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2307080B'/%3E%3Cpath d='M32 6 54 14v17c0 13-9 22.6-22 28C19 53.6 10 44 10 31V14L32 6Z' fill='%230A0D13' stroke='%2322D3EE' stroke-width='3' stroke-linejoin='round'/%3E%3Ccircle cx='32' cy='30' r='9' fill='none' stroke='%2334D399' stroke-width='3'/%3E%3Ccircle cx='32' cy='30' r='3.5' fill='%2334D399'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@600;700;800&family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
-  :root {
-    --bg: #070913;
-    --bg-2: #0b0f1e;
-    --cyan: #00f5ff;
-    --purple: #a855f7;
-    --emerald: #22c55e;
-    --amber: #f59e0b;
-    --red: #ef4444;
-    --text: #e9edf7;
-    --sub: #93a0bd;
-    --glass: rgba(16, 21, 38, 0.62);
-    --glass-2: rgba(22, 28, 48, 0.72);
-    --line: rgba(120, 150, 220, 0.18);
-    --radius: 18px;
-    --shadow: 0 18px 50px rgba(2, 6, 20, 0.55);
-  }
-
-  * { box-sizing: border-box; }
-
-  html, body { margin: 0; padding: 0; }
-
-  body {
-    min-height: 100vh;
-    background: var(--bg);
-    color: var(--text);
-    font-family: "Plus Jakarta Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
-    font-size: 15px;
-    line-height: 1.5;
-    -webkit-font-smoothing: antialiased;
-    overflow-x: hidden;
-  }
-
-  /* ---------- Latar neon ---------- */
-  .backdrop {
-    position: fixed;
-    inset: 0;
-    z-index: -2;
-    pointer-events: none;
-    background:
-      radial-gradient(900px 600px at 8% -10%, rgba(0, 245, 255, 0.20), transparent 60%),
-      radial-gradient(800px 620px at 95% 0%, rgba(168, 85, 247, 0.22), transparent 62%),
-      radial-gradient(900px 700px at 50% 110%, rgba(34, 197, 94, 0.14), transparent 65%),
-      linear-gradient(180deg, #070913 0%, #080b17 55%, #06080f 100%);
-  }
-
-  .backdrop::after {
-    content: "";
-    position: absolute;
-    inset: 0;
-    background-image:
-      linear-gradient(rgba(120, 160, 255, 0.055) 1px, transparent 1px),
-      linear-gradient(90deg, rgba(120, 160, 255, 0.055) 1px, transparent 1px);
-    background-size: 54px 54px;
-    mask-image: radial-gradient(circle at 50% 20%, #000 0%, transparent 85%);
-    -webkit-mask-image: radial-gradient(circle at 50% 20%, #000 0%, transparent 85%);
-  }
-
-  /* ---------- Bingkai utama ---------- */
-  .shell {
-    max-width: 1240px;
-    margin: 0 auto;
-    padding: 22px 16px 64px;
-  }
-
-  header.top {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 14px;
-    align-items: center;
-    justify-content: space-between;
-    padding: 16px 18px;
-    border-radius: var(--radius);
-    background: var(--glass);
-    border: 1px solid var(--line);
-    backdrop-filter: blur(16px);
-    -webkit-backdrop-filter: blur(16px);
-    box-shadow: var(--shadow);
-    position: relative;
-    overflow: hidden;
-  }
-
-  header.top::before {
-    content: "";
-    position: absolute;
-    inset: 0 auto auto 0;
-    width: 100%;
-    height: 1px;
-    background: linear-gradient(90deg, transparent, var(--cyan), var(--purple), transparent);
-    opacity: 0.85;
-  }
-
-  .brand { display: flex; align-items: center; gap: 12px; min-width: 0; }
-
-  .brand .mark {
-    width: 44px; height: 44px;
-    border-radius: 14px;
-    display: grid; place-items: center;
-    background: linear-gradient(135deg, rgba(0, 245, 255, 0.22), rgba(168, 85, 247, 0.28));
-    border: 1px solid rgba(0, 245, 255, 0.4);
-    box-shadow: 0 0 24px rgba(0, 245, 255, 0.28);
-    flex: 0 0 auto;
-  }
-
-  .brand .mark svg { width: 24px; height: 24px; }
-
-  .brand h1 {
-    font-family: "Orbitron", sans-serif;
-    font-size: 19px;
-    letter-spacing: 0.06em;
-    margin: 0;
-    text-transform: uppercase;
-    background: linear-gradient(92deg, #fff, var(--cyan) 55%, var(--purple));
-    -webkit-background-clip: text;
-    background-clip: text;
-    -webkit-text-fill-color: transparent;
-  }
-
-  .brand p { margin: 2px 0 0; font-size: 12px; color: var(--sub); }
-
-  .top-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-
-  .live {
-    display: inline-flex; align-items: center; gap: 8px;
-    padding: 7px 12px;
-    border-radius: 999px;
-    font-size: 12px;
-    font-weight: 600;
-    color: var(--emerald);
-    background: rgba(34, 197, 94, 0.10);
-    border: 1px solid rgba(34, 197, 94, 0.35);
-    letter-spacing: 0.04em;
-  }
-
-  .live .dot {
-    width: 8px; height: 8px; border-radius: 50%;
-    background: var(--emerald);
-    box-shadow: 0 0 10px var(--emerald);
-    animation: pulse 1.8s ease-in-out infinite;
-  }
-
-  .live.paused { color: var(--amber); background: rgba(245, 158, 11, 0.1); border-color: rgba(245, 158, 11, 0.4); }
-  .live.paused .dot { background: var(--amber); box-shadow: 0 0 10px var(--amber); animation: none; }
-
-  @keyframes pulse {
-    0%, 100% { opacity: 1; transform: scale(1); }
-    50% { opacity: 0.35; transform: scale(0.82); }
-  }
-
-  /* ---------- Butang ---------- */
-  button, .btn {
-    font-family: inherit;
-    font-size: 13px;
-    font-weight: 600;
-    color: var(--text);
-    padding: 9px 14px;
-    border-radius: 12px;
-    border: 1px solid var(--line);
-    background: rgba(255, 255, 255, 0.04);
-    cursor: pointer;
-    transition: transform 0.14s ease, box-shadow 0.2s ease, border-color 0.2s ease, background 0.2s ease;
-    -webkit-tap-highlight-color: transparent;
-  }
-
-  button:hover, .btn:hover {
-    border-color: rgba(0, 245, 255, 0.5);
-    box-shadow: 0 0 18px rgba(0, 245, 255, 0.18);
-    transform: translateY(-1px);
-  }
-
-  button:active { transform: translateY(0) scale(0.98); }
-
-  button.primary {
-    background: linear-gradient(120deg, rgba(0, 245, 255, 0.22), rgba(168, 85, 247, 0.26));
-    border-color: rgba(0, 245, 255, 0.45);
-  }
-
-  button.ghost { background: transparent; }
-
-  button.danger {
-    color: #ffd9d9;
-    border-color: rgba(239, 68, 68, 0.45);
-    background: rgba(239, 68, 68, 0.12);
-  }
-
-  button.danger:hover { border-color: rgba(239, 68, 68, 0.8); box-shadow: 0 0 18px rgba(239, 68, 68, 0.25); }
-
-  button:disabled { opacity: 0.45; cursor: not-allowed; transform: none; box-shadow: none; }
-
-  /* ---------- KPI ---------- */
-  .kpis {
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 12px;
-    margin-top: 16px;
-  }
-
-  .kpi {
-    padding: 15px 16px;
-    border-radius: var(--radius);
-    background: var(--glass);
-    border: 1px solid var(--line);
-    backdrop-filter: blur(16px);
-    -webkit-backdrop-filter: blur(16px);
-    box-shadow: var(--shadow);
-    position: relative;
-    overflow: hidden;
-  }
-
-  .kpi::after {
-    content: "";
-    position: absolute;
-    right: -30px; top: -30px;
-    width: 90px; height: 90px;
-    border-radius: 50%;
-    background: var(--glow, var(--cyan));
-    opacity: 0.16;
-    filter: blur(18px);
-  }
-
-  .kpi .label {
-    font-size: 11px;
-    letter-spacing: 0.12em;
-    text-transform: uppercase;
-    color: var(--sub);
-    font-weight: 600;
-  }
-
-  .kpi .value {
-    font-family: "Orbitron", sans-serif;
-    font-size: 26px;
-    font-weight: 700;
-    margin-top: 4px;
-    color: var(--tone, var(--text));
-    text-shadow: 0 0 22px rgba(0, 245, 255, 0.28);
-    line-height: 1.15;
-  }
-
-  .kpi .hint { font-size: 11px; color: var(--sub); margin-top: 2px; }
-
-  .kpi.c1 { --glow: var(--cyan); --tone: #c8fbff; }
-  .kpi.c2 { --glow: var(--emerald); --tone: #b6f7cd; }
-  .kpi.c3 { --glow: var(--purple); --tone: #dcc7ff; }
-  .kpi.c4 { --glow: var(--amber); --tone: #ffe1a8; }
-
-  /* ---------- Kawalan ---------- */
-  .controls {
-    margin-top: 16px;
-    padding: 14px;
-    border-radius: var(--radius);
-    background: var(--glass);
-    border: 1px solid var(--line);
-    backdrop-filter: blur(16px);
-    -webkit-backdrop-filter: blur(16px);
-    display: flex;
-    flex-wrap: wrap;
-    gap: 10px;
-    align-items: center;
-  }
-
-  .search {
-    flex: 1 1 220px;
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    padding: 8px 12px;
-    border-radius: 12px;
-    background: rgba(6, 10, 22, 0.7);
-    border: 1px solid var(--line);
-    min-width: 180px;
-  }
-
-  .search svg { width: 16px; height: 16px; opacity: 0.6; flex: 0 0 auto; }
-
-  .search input {
-    flex: 1;
-    background: transparent;
-    border: 0;
-    outline: 0;
-    color: var(--text);
-    font-family: inherit;
-    font-size: 13px;
-    min-width: 0;
-  }
-
-  .search input::placeholder { color: #64748b; }
-
-  .search:focus-within { border-color: rgba(0, 245, 255, 0.55); box-shadow: 0 0 18px rgba(0, 245, 255, 0.15); }
-
-  .pills { display: flex; gap: 6px; flex-wrap: wrap; }
-
-  .pill {
-    padding: 8px 13px;
-    border-radius: 999px;
-    font-size: 12px;
-    font-weight: 600;
-    border: 1px solid var(--line);
-    background: rgba(255, 255, 255, 0.03);
-    color: var(--sub);
-    cursor: pointer;
-    transition: all 0.16s ease;
-  }
-
-  .pill.active {
-    color: #04121a;
-    background: linear-gradient(120deg, var(--cyan), #7dd3fc);
-    border-color: transparent;
-    box-shadow: 0 0 20px rgba(0, 245, 255, 0.4);
-  }
-
-  select {
-    font-family: inherit;
-    font-size: 13px;
-    color: var(--text);
-    padding: 9px 12px;
-    border-radius: 12px;
-    border: 1px solid var(--line);
-    background: rgba(6, 10, 22, 0.7);
-    outline: none;
-    cursor: pointer;
-  }
-
-  select:focus { border-color: rgba(0, 245, 255, 0.5); }
-
-  /* ---------- Grid kad ---------- */
-  .grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(310px, 1fr));
-    gap: 14px;
-    margin-top: 16px;
-  }
-
-  .card {
-    position: relative;
-    padding: 15px;
-    border-radius: var(--radius);
-    background: var(--glass-2);
-    border: 1px solid var(--line);
-    backdrop-filter: blur(16px);
-    -webkit-backdrop-filter: blur(16px);
-    box-shadow: var(--shadow);
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-    transition: border-color 0.2s ease, box-shadow 0.25s ease, transform 0.2s ease;
-    overflow: hidden;
-  }
-
-  .card::before {
-    content: "";
-    position: absolute;
-    inset: 0 auto 0 0;
-    width: 3px;
-    background: linear-gradient(180deg, var(--cyan), var(--purple));
-    opacity: 0.75;
-  }
-
-  .card:hover { transform: translateY(-2px); border-color: rgba(0, 245, 255, 0.4); box-shadow: 0 22px 60px rgba(0, 245, 255, 0.12); }
-
-  .card.offline { border-color: rgba(148, 163, 184, 0.22); }
-  .card.offline::before { background: linear-gradient(180deg, #475569, #1e293b); opacity: 0.7; }
-  .card.offline .avatar, .card.offline .name { opacity: 0.72; }
-
-  .card.warn { border-color: rgba(239, 68, 68, 0.55); box-shadow: 0 0 0 1px rgba(239, 68, 68, 0.2), 0 18px 50px rgba(239, 68, 68, 0.16); }
-  .card.warn::before { background: linear-gradient(180deg, #f87171, #b91c1c); }
-
-  .card-top { display: flex; align-items: center; gap: 11px; }
-
-  .avatar {
-    width: 48px; height: 48px;
-    border-radius: 14px;
-    flex: 0 0 auto;
-    overflow: hidden;
-    background: linear-gradient(135deg, rgba(0, 245, 255, 0.22), rgba(168, 85, 247, 0.3));
-    border: 1px solid rgba(0, 245, 255, 0.35);
-    display: grid; place-items: center;
-    font-family: "Orbitron", sans-serif;
-    font-size: 15px;
-    color: #d7fbff;
-  }
-
-  .avatar img { width: 100%; height: 100%; object-fit: cover; display: block; }
-
-  .who { min-width: 0; flex: 1; }
-
-  .name {
-    font-family: "Orbitron", sans-serif;
-    font-size: 14px;
-    font-weight: 700;
-    letter-spacing: 0.02em;
-    margin: 0;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-
-  .game {
-    font-size: 12px;
-    color: var(--sub);
-    margin: 2px 0 0;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-
-  .badge {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    font-size: 10.5px;
-    font-weight: 700;
-    letter-spacing: 0.07em;
-    text-transform: uppercase;
-    padding: 4px 9px;
-    border-radius: 999px;
-    border: 1px solid transparent;
-    white-space: nowrap;
-  }
-
-  .badge.online { color: #aef9c9; background: rgba(34, 197, 94, 0.14); border-color: rgba(34, 197, 94, 0.4); }
-  .badge.online i { width: 6px; height: 6px; border-radius: 50%; background: var(--emerald); box-shadow: 0 0 8px var(--emerald); animation: pulse 1.6s ease-in-out infinite; display: inline-block; }
-  .badge.offline { color: #cbd5e1; background: rgba(100, 116, 139, 0.16); border-color: rgba(100, 116, 139, 0.4); }
-  .badge.offline i { width: 6px; height: 6px; border-radius: 50%; background: #64748b; display: inline-block; }
-  .badge.type { color: #e3d1ff; background: rgba(168, 85, 247, 0.14); border-color: rgba(168, 85, 247, 0.34); text-transform: none; letter-spacing: 0; font-weight: 600; font-size: 11px; }
-
-  .chip-row { display: flex; flex-wrap: wrap; gap: 6px; }
-
-  .stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-
-  .stat {
-    padding: 8px 10px;
-    border-radius: 11px;
-    background: rgba(6, 10, 22, 0.55);
-    border: 1px solid rgba(120, 150, 220, 0.12);
-  }
-
-  .stat .k { font-size: 10px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--sub); font-weight: 600; }
-  .stat .v { font-family: "Orbitron", sans-serif; font-size: 13.5px; margin-top: 1px; color: #eaf5ff; }
-  .stat .v.ok { color: #a7f3c8; }
-  .stat .v.bad { color: #ffb4b4; }
-  .stat .v.idle { color: #8fa1bd; }
-
-  .spark {
-    padding: 9px 10px 6px;
-    border-radius: 12px;
-    background: rgba(6, 10, 22, 0.5);
-    border: 1px solid rgba(120, 150, 220, 0.12);
-  }
-
-  .spark .head { display: flex; justify-content: space-between; align-items: center; font-size: 10px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--sub); font-weight: 600; }
-  .spark svg { width: 100%; height: 46px; display: block; margin-top: 4px; overflow: visible; }
-
-  .lstats {
-    font-size: 11.5px;
-    color: #b9c6dd;
-    padding: 8px 10px;
-    border-radius: 11px;
-    background: rgba(6, 10, 22, 0.45);
-    border: 1px dashed rgba(120, 150, 220, 0.16);
-    word-break: break-word;
-  }
-
-  .card-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 11.5px; color: var(--sub); flex-wrap: wrap; }
-
-  .foot-right { display: flex; gap: 6px; align-items: center; }
-
-  .link-game {
-    color: var(--cyan);
-    text-decoration: none;
-    font-weight: 600;
-    font-size: 12px;
-    padding: 6px 10px;
-    border-radius: 10px;
-    border: 1px solid rgba(0, 245, 255, 0.35);
-    background: rgba(0, 245, 255, 0.08);
-    white-space: nowrap;
-  }
-
-  .link-game:hover { box-shadow: 0 0 16px rgba(0, 245, 255, 0.3); }
-
-  .mini-del {
-    font-size: 11px;
-    padding: 6px 9px;
-    border-radius: 10px;
-    color: #ffc9c9;
-    border: 1px solid rgba(239, 68, 68, 0.35);
-    background: rgba(239, 68, 68, 0.1);
-  }
-
-  /* ---------- Keadaan kosong & skeleton ---------- */
-  .empty {
-    margin-top: 16px;
-    padding: 44px 20px;
-    text-align: center;
-    border-radius: var(--radius);
-    border: 1px dashed rgba(120, 150, 220, 0.28);
-    background: rgba(12, 17, 32, 0.5);
-    color: var(--sub);
-  }
-
-  .empty h3 { font-family: "Orbitron", sans-serif; color: #dbe7ff; margin: 0 0 6px; font-size: 15px; letter-spacing: 0.04em; }
-  .empty p { margin: 0; font-size: 13px; }
-
-  .skeleton { height: 250px; border-radius: var(--radius); border: 1px solid var(--line); background: linear-gradient(100deg, rgba(20, 26, 44, 0.6) 20%, rgba(34, 44, 70, 0.75) 40%, rgba(20, 26, 44, 0.6) 60%); background-size: 220% 100%; animation: shimmer 1.4s linear infinite; }
-
-  @keyframes shimmer { from { background-position: 120% 0; } to { background-position: -120% 0; } }
-
-  /* ---------- Panel admin ---------- */
-  .admin {
-    margin-top: 16px;
-    padding: 14px;
-    border-radius: var(--radius);
-    background: var(--glass);
-    border: 1px solid rgba(168, 85, 247, 0.35);
-    backdrop-filter: blur(16px);
-    display: flex;
-    flex-wrap: wrap;
-    gap: 10px;
-    align-items: center;
-  }
-
-  .admin.hidden { display: none; }
-
-  .admin input {
-    flex: 1 1 240px;
-    min-width: 160px;
-    font-family: inherit;
-    font-size: 13px;
-    color: var(--text);
-    padding: 9px 12px;
-    border-radius: 11px;
-    background: rgba(6, 10, 22, 0.75);
-    border: 1px solid var(--line);
-    outline: none;
-  }
-
-  .admin input:focus { border-color: rgba(168, 85, 247, 0.6); box-shadow: 0 0 16px rgba(168, 85, 247, 0.2); }
-
-  .admin .note { font-size: 11.5px; color: var(--sub); width: 100%; margin: 0; }
-
-  /* ---------- Toast ---------- */
-  .toasts {
-    position: fixed;
-    right: 14px;
-    bottom: 14px;
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    z-index: 60;
-    max-width: min(360px, calc(100vw - 28px));
-  }
-
-  .toast {
-    padding: 11px 14px;
-    border-radius: 12px;
-    font-size: 12.5px;
-    font-weight: 500;
-    color: #e8f2ff;
-    background: rgba(14, 20, 36, 0.95);
-    border: 1px solid rgba(0, 245, 255, 0.35);
-    box-shadow: 0 12px 34px rgba(0, 0, 0, 0.5);
-    animation: toastIn 0.22s ease;
-    word-break: break-word;
-  }
-
-  .toast.err { border-color: rgba(239, 68, 68, 0.6); color: #ffd7d7; }
-  .toast.ok { border-color: rgba(34, 197, 94, 0.6); color: #cdffdf; }
-
-  @keyframes toastIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
-
-  footer.foot { margin-top: 30px; text-align: center; font-size: 11.5px; color: #5f6c85; letter-spacing: 0.04em; }
-
-  @media (max-width: 980px) {
-    .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  }
-
-  @media (max-width: 560px) {
-    .shell { padding: 14px 12px 56px; }
-    .brand h1 { font-size: 16px; }
-    .kpi .value { font-size: 21px; }
-    .grid { grid-template-columns: 1fr; }
-    .top-actions { width: 100%; }
-    header.top { padding: 14px; }
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    * { animation: none !important; transition: none !important; }
-  }
+:root{
+  --bg:#07080B; --card:#101218; --card2:#161922; --line:#242938; --line-soft:#1B2030;
+  --text:#E9ECF4; --muted:#8B94A9; --dim:#5E677B;
+  --lime:#34D399; --lime-soft:rgba(52,211,153,.12);
+  --amber:#F59E0B; --amber-soft:rgba(245,158,11,.12);
+  --crimson:#F43F5E; --crimson-soft:rgba(244,63,94,.12);
+  --cyan:#22D3EE; --cyan-soft:rgba(34,211,238,.12);
+  --r:16px;
+  --font-head:'Syne',sans-serif; --font-body:'Space Grotesk',sans-serif; --font-mono:'JetBrains Mono',monospace;
+}
+*,*::before,*::after{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--text);font-family:var(--font-body);font-size:14px;line-height:1.5;min-height:100vh;overflow-x:hidden;-webkit-font-smoothing:antialiased}
+[hidden]{display:none!important}
+.mono{font-family:var(--font-mono);font-variant-numeric:tabular-nums}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+a{color:inherit}
+svg{display:block}
+.bg-fx{position:fixed;inset:0;z-index:-1;background:
+  radial-gradient(900px 520px at 88% -12%, rgba(34,211,238,.10), transparent 62%),
+  radial-gradient(760px 460px at -12% 18%, rgba(52,211,153,.07), transparent 60%),
+  radial-gradient(700px 460px at 52% 112%, rgba(244,63,94,.06), transparent 62%),
+  var(--bg)}
+.bg-fx::after{content:"";position:absolute;inset:0;background-image:linear-gradient(rgba(255,255,255,.022) 1px, transparent 1px),linear-gradient(90deg, rgba(255,255,255,.022) 1px, transparent 1px);background-size:56px 56px;-webkit-mask-image:radial-gradient(ellipse 90% 70% at 50% 20%, #000 30%, transparent 85%);mask-image:radial-gradient(ellipse 90% 70% at 50% 20%, #000 30%, transparent 85%)}
+
+/* ===== Command bar ===== */
+.cmdbar{position:sticky;top:0;z-index:40;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 14px;background:rgba(7,8,11,.84);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-bottom:1px solid var(--line)}
+.brand{display:flex;align-items:center;gap:10px;min-width:0}
+.brand .emblem{width:36px;height:36px;flex:none;filter:drop-shadow(0 0 10px rgba(34,211,238,.35))}
+.brand-text{min-width:0}
+.brand-name{font-family:var(--font-head);font-weight:800;font-size:15px;letter-spacing:.13em;line-height:1.1;white-space:nowrap}
+.brand-name span{color:var(--cyan)}
+.brand-sub{font-family:var(--font-mono);font-size:9.5px;letter-spacing:.15em;color:var(--muted);text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cmd-right{display:flex;align-items:center;gap:8px;flex:none}
+.live-badge{display:inline-flex;align-items:center;gap:7px;padding:6px 10px;border:1px solid var(--line);border-radius:999px;background:var(--card);font-family:var(--font-mono);font-size:10px;font-weight:600;letter-spacing:.1em;color:var(--muted);white-space:nowrap}
+.live-dot{width:7px;height:7px;border-radius:50%;background:var(--dim);flex:none}
+.live-badge.rtdb{color:#A5F3FC;border-color:rgba(34,211,238,.4);background:rgba(34,211,238,.08)}
+.live-badge.rtdb .live-dot{background:var(--cyan);animation:pulse 1.6s ease-out infinite}
+.live-badge.poll{color:#FCD34D;border-color:rgba(245,158,11,.4);background:rgba(245,158,11,.08)}
+.live-badge.poll .live-dot{background:var(--amber);animation:pulse 1.6s ease-out infinite}
+.live-badge.error{color:#FDA4AF;border-color:rgba(244,63,94,.45);background:rgba(244,63,94,.09)}
+.live-badge.error .live-dot{background:var(--crimson)}
+@keyframes pulse{0%{box-shadow:0 0 0 0 rgba(255,255,255,.35)}100%{box-shadow:0 0 0 7px rgba(255,255,255,0)}}
+.ibtn{display:inline-flex;align-items:center;justify-content:center;width:36px;height:36px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--muted);transition:border-color .15s,color .15s,background .15s;flex:none}
+.ibtn:hover{border-color:#39415A;color:var(--text)}
+.ibtn.on{color:var(--lime);border-color:rgba(52,211,153,.5);background:rgba(52,211,153,.09)}
+.ibtn svg{width:17px;height:17px}
+
+main{max-width:1280px;margin:0 auto;padding:14px 14px 96px}
+
+/* ===== KPI strip ===== */
+.kpistrip{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:12px}
+.kpi{position:relative;background:linear-gradient(180deg,var(--card2),var(--card));border:1px solid var(--line);border-radius:12px;padding:9px 11px;overflow:hidden;min-width:0}
+.kpi::after{content:"";position:absolute;left:0;top:0;bottom:0;width:2px;background:var(--k,#3A4358);opacity:.9}
+.kpi-label{display:flex;align-items:center;gap:6px;font-family:var(--font-mono);font-size:9px;letter-spacing:.11em;text-transform:uppercase;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.kpi-label i{width:6px;height:6px;border-radius:50%;background:var(--k,#3A4358);flex:none}
+.kpi-value{font-family:var(--font-mono);font-weight:700;font-size:20px;line-height:1.25;margin-top:2px;color:var(--text);white-space:nowrap}
+.kpi-value small{font-size:10px;font-weight:500;color:var(--muted);margin-left:2px}
+.kpi.k-total{--k:#8B94A9}.kpi.k-online{--k:var(--lime)}.kpi.k-standby{--k:var(--amber)}.kpi.k-offline{--k:var(--crimson)}.kpi.k-ping{--k:var(--cyan)}.kpi.k-fps{--k:var(--lime)}
+
+/* ===== Toolbar ===== */
+.toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:12px}
+.search{position:relative;flex:1 1 200px;min-width:0}
+.search svg{position:absolute;left:11px;top:50%;transform:translateY(-50%);width:15px;height:15px;color:var(--dim);pointer-events:none}
+.search input{width:100%;height:38px;padding:0 12px 0 34px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--text);outline:none;font-size:13px}
+.search input::placeholder{color:var(--dim)}
+.search input:focus{border-color:rgba(34,211,238,.55);box-shadow:0 0 0 3px rgba(34,211,238,.12)}
+select.ctl{height:38px;border-radius:10px;border:1px solid var(--line);background-color:var(--card);padding:0 28px 0 11px;font-size:12px;color:var(--text);appearance:none;-webkit-appearance:none;outline:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='M2 4l4 4 4-4' fill='none' stroke='%238B94A9' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 9px center}
+select.ctl:focus{border-color:rgba(34,211,238,.55)}
+.pills{display:flex;gap:6px;flex-wrap:wrap}
+.pills.desktop{display:none}
+.pill{display:inline-flex;align-items:center;gap:6px;height:34px;padding:0 11px;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--muted);font-size:12px;font-weight:600;transition:background .15s,border-color .15s,color .15s;white-space:nowrap}
+.pill b{font-family:var(--font-mono);font-size:10.5px;font-weight:600;color:var(--dim)}
+.pill:hover{border-color:#39415A;color:var(--text)}
+.pill.active{background:#E7EAF2;border-color:#E7EAF2;color:#0A0C11}
+.pill.active b{color:rgba(10,12,17,.65)}
+.pill[data-filter="online"].active{background:var(--lime);border-color:var(--lime);color:#06130E}
+.pill[data-filter="standby"].active{background:var(--amber);border-color:var(--amber);color:#1A1203}
+.pill[data-filter="offline"].active{background:var(--crimson);border-color:var(--crimson);color:#210610}
+.btn-ghost{height:34px;padding:0 11px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--muted);font-size:12px;font-weight:600;display:inline-flex;align-items:center;gap:6px;white-space:nowrap;transition:border-color .15s,color .15s}
+.btn-ghost:hover{border-color:#39415A;color:var(--text)}
+.btn-ghost svg{width:14px;height:14px}
+.btn-ghost.on{color:#FCD34D;border-color:rgba(245,158,11,.45)}
+.sync-label{font-family:var(--font-mono);font-size:10.5px;color:var(--dim);letter-spacing:.05em;white-space:nowrap;margin-left:auto}
+.tool-right{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+
+/* ===== Feed ===== */
+.feed{background:linear-gradient(180deg,var(--card2),var(--card));border:1px solid var(--line);border-radius:14px;margin-bottom:14px;overflow:hidden}
+.feed-head{display:flex;align-items:center;gap:9px;width:100%;padding:11px 13px;background:none;border:0;text-align:left}
+.feed-head .ic{width:15px;height:15px;color:var(--cyan);flex:none}
+.feed-title{font-family:var(--font-head);font-weight:700;font-size:12.5px;letter-spacing:.08em;text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.feed-badge{margin-left:auto;display:inline-flex;align-items:center;gap:6px;font-family:var(--font-mono);font-size:10px;color:var(--muted);white-space:nowrap;flex:none}
+.feed-badge b{background:var(--cyan-soft);border:1px solid rgba(34,211,238,.3);color:#A5F3FC;border-radius:999px;padding:1px 7px;font-weight:600}
+.feed-chev{width:15px;height:15px;color:var(--muted);transition:transform .2s}
+.feed.collapsed .feed-chev{transform:rotate(-90deg)}
+.feed.collapsed .feed-body{display:none}
+.feed-body{max-height:250px;overflow:auto;border-top:1px solid var(--line-soft);padding:4px 6px 8px}
+.feed-item{display:grid;grid-template-columns:56px 8px 1fr;align-items:baseline;gap:8px;padding:6px 8px;border-radius:8px;font-size:12px}
+.feed-item:hover{background:rgba(255,255,255,.025)}
+.feed-time{font-size:10.5px;color:var(--dim)}
+.feed-dot{width:6px;height:6px;border-radius:50%;background:var(--dim);align-self:center}
+.feed-item.info .feed-dot{background:var(--cyan)}
+.feed-item.warn .feed-dot{background:var(--amber)}
+.feed-item.crit .feed-dot{background:var(--crimson)}
+.feed-msg{min-width:0;color:#C7CEDD;overflow-wrap:anywhere}
+.feed-msg b{color:var(--text);font-weight:600;margin-right:3px}
+.feed-empty{padding:14px;color:var(--dim);font-size:12px}
+
+/* ===== Cards ===== */
+.grid{display:grid;grid-template-columns:1fr;gap:12px}
+.card{position:relative;display:flex;flex-direction:column;gap:11px;padding:14px;border-radius:var(--r);border:1px solid var(--line);background:linear-gradient(180deg,#13161F 0%,var(--card) 46%,#0C0E14 100%);overflow:hidden;box-shadow:0 12px 30px -18px rgba(0,0,0,.8);min-width:0}
+.card::before{content:"";position:absolute;left:0;right:0;top:0;height:2px;background:linear-gradient(90deg,transparent,var(--accent,#3A4358) 28%,var(--accent,#3A4358) 72%,transparent);opacity:.9}
+.card.is-online{--accent:var(--lime)}
+.card.is-standby{--accent:var(--amber);border-color:rgba(245,158,11,.26)}
+.card.is-warn{--accent:var(--amber);border-color:rgba(245,158,11,.24)}
+.card.is-offline{--accent:var(--crimson);border-color:rgba(244,63,94,.28)}
+.card-head{display:flex;align-items:center;gap:11px;min-width:0}
+.badges{position:relative;width:70px;height:56px;flex:none}
+.gameicon{width:48px;height:48px;border-radius:12px;object-fit:cover;border:1px solid var(--line);background:linear-gradient(135deg,#182031,#0E121A);display:flex;align-items:center;justify-content:center;font-family:var(--font-head);font-weight:800;font-size:18px;color:var(--cyan)}
+.avatar{position:absolute;right:0;bottom:0;width:38px;height:38px;border-radius:50%;object-fit:cover;border:2px solid #0A0C12;background:linear-gradient(135deg,#1C2233,#10131B);box-shadow:0 0 0 1px var(--line),0 4px 10px rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center;font-family:var(--font-head);font-weight:700;font-size:12px;color:#CFE0FF}
+.names{min-width:0;flex:1}
+.pname{font-family:var(--font-head);font-weight:700;font-size:15.5px;letter-spacing:.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.25}
+.pmeta{font-size:11.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:1px}
+.status-pill{display:inline-flex;align-items:center;gap:6px;padding:4px 8px;border-radius:999px;border:1px solid var(--line);font-family:var(--font-mono);font-size:9.5px;font-weight:700;letter-spacing:.08em;white-space:nowrap;flex:none;align-self:flex-start;margin-top:2px}
+.status-pill .dot{width:6px;height:6px;border-radius:50%;background:currentColor}
+.status-pill.online{color:#6EE7B7;border-color:rgba(52,211,153,.4);background:rgba(52,211,153,.09)}
+.status-pill.online .dot{animation:ring 1.6s ease-out infinite}
+.status-pill.standby{color:#FCD34D;border-color:rgba(245,158,11,.42);background:rgba(245,158,11,.09)}
+.status-pill.offline{color:#FDA4AF;border-color:rgba(244,63,94,.42);background:rgba(244,63,94,.09)}
+@keyframes ring{0%{box-shadow:0 0 0 0 rgba(52,211,153,.55)}100%{box-shadow:0 0 0 6px rgba(52,211,153,0)}}
+.timer-row{display:flex;align-items:flex-end;justify-content:space-between;gap:10px}
+.lbl{font-family:var(--font-mono);font-size:9px;letter-spacing:.13em;text-transform:uppercase;color:var(--muted)}
+.timer{font-size:28px;font-weight:700;line-height:1.15;letter-spacing:.01em;color:#F2F5FC;margin-top:1px}
+.card.is-online .timer{text-shadow:0 0 22px rgba(52,211,153,.32)}
+.card.is-offline .timer{color:#9AA3B8}
+.card.is-standby .timer{color:#E8D9B5}
+.cctv-note{font-family:var(--font-mono);font-size:9.5px;color:var(--muted);text-align:right;line-height:1.4;padding-bottom:4px;overflow-wrap:anywhere}
+.bars{display:flex;flex-direction:column;gap:8px}
+.bar-head{display:flex;justify-content:space-between;gap:8px;font-family:var(--font-mono);font-size:9.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin-bottom:4px}
+.bar-head span:last-child{color:#C3CBDB;letter-spacing:0;text-transform:none;font-size:10.5px}
+.bar{height:6px;border-radius:999px;background:#171B26;overflow:hidden;border:1px solid #1D2231}
+.fill{height:100%;width:0%;border-radius:999px;transition:width .35s linear}
+.fill.cyan{background:linear-gradient(90deg,#0E7490,var(--cyan))}
+.fill.amber{background:linear-gradient(90deg,#B45309,var(--amber))}
+.metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.metric{background:#0C0E14;border:1px solid var(--line-soft);border-radius:10px;padding:7px 8px;min-width:0}
+.m-lbl{font-family:var(--font-mono);font-size:8.5px;letter-spacing:.11em;text-transform:uppercase;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.m-val{font-size:13px;font-weight:600;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:1px}
+.m-val small{font-size:9px;color:var(--dim);font-weight:500}
+.m-val.amber{color:#FCD34D}.m-val.lime{color:#6EE7B7}.m-val.dim{color:var(--dim)}
+.spark{background:#0B0D13;border:1px solid var(--line-soft);border-radius:10px;padding:7px 9px 5px}
+.spark-head{display:flex;justify-content:space-between;align-items:center;gap:8px;font-family:var(--font-mono);font-size:9px;letter-spacing:.1em;text-transform:uppercase;color:var(--dim);margin-bottom:3px}
+.legend{display:inline-flex;align-items:center;gap:5px;letter-spacing:.04em;color:var(--muted);text-transform:none;font-size:9.5px}
+.legend .lg{width:10px;height:2px;border-radius:2px;display:inline-block}
+.legend .lg.cyan{background:var(--cyan)}.legend .lg.lime{background:var(--lime);margin-left:5px}
+.spark-svg{width:100%;height:44px}
+.spark-empty{font-size:10.5px;color:var(--dim);padding:12px 0 11px;text-align:center}
+.chips{display:flex;flex-wrap:wrap;gap:5px}
+.chip{display:inline-flex;align-items:center;gap:5px;padding:3px 8px;border-radius:8px;border:1px solid var(--line);background:var(--card2);font-family:var(--font-mono);font-size:10.5px;color:#C7CEDD;max-width:100%}
+.chip .chip-k{color:var(--muted)}
+.chip b{font-weight:600;color:var(--text)}
+.chip.gain{border-color:rgba(52,211,153,.32);background:rgba(52,211,153,.09)}
+.chip.gain .chip-k{color:#8FE3C2}
+.chip.gain b{color:#6EE7B7}
+.banner{padding:7px 10px;border-radius:9px;font-family:var(--font-mono);font-size:10.5px;line-height:1.45;overflow-wrap:anywhere}
+.banner.crit{background:var(--crimson-soft);border:1px solid rgba(244,63,94,.32);border-left:3px solid var(--crimson);color:#FECDD3}
+.banner.amber{background:var(--amber-soft);border:1px solid rgba(245,158,11,.3);border-left:3px solid var(--amber);color:#FDE68A}
+.daily{font-size:10.5px;color:var(--muted);letter-spacing:.01em;line-height:1.6;overflow-wrap:anywhere}
+.daily b{color:#A7F3D0;font-weight:600}
+.actions{display:flex;gap:8px;align-items:stretch}
+.btn-play{flex:1;display:inline-flex;align-items:center;justify-content:center;gap:8px;height:38px;border-radius:10px;border:1px solid rgba(52,211,153,.42);background:linear-gradient(135deg,rgba(52,211,153,.16),rgba(34,211,238,.10));color:#A7F3D0;font-family:var(--font-head);font-weight:700;font-size:12px;letter-spacing:.08em;text-transform:uppercase;text-decoration:none;transition:border-color .15s,box-shadow .15s,background .15s}
+.btn-play:hover{border-color:rgba(52,211,153,.75);box-shadow:0 0 22px -6px rgba(52,211,153,.45)}
+.btn-play svg{width:14px;height:14px}
+.btn-play.disabled{opacity:.45;pointer-events:none}
+.btn-del{display:inline-flex;align-items:center;justify-content:center;width:38px;height:38px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--dim);flex:none;transition:border-color .15s,color .15s,background .15s}
+.btn-del:hover{border-color:rgba(244,63,94,.55);color:#FDA4AF;background:rgba(244,63,94,.08)}
+.btn-del svg{width:15px;height:15px}
+.updated{font-size:9.5px;color:var(--dim);letter-spacing:.04em;text-align:right;margin-top:-3px}
+
+/* ===== Empty state ===== */
+.empty{position:relative;text-align:center;padding:46px 18px 42px;border:1px dashed var(--line);border-radius:var(--r);background:radial-gradient(600px 240px at 50% 0%, rgba(34,211,238,.06), transparent 70%);overflow:hidden}
+.empty .watermark{position:absolute;inset:0;margin:auto;width:196px;height:196px;opacity:.09;pointer-events:none}
+.empty h2{font-family:var(--font-head);font-size:17px;font-weight:700;letter-spacing:.04em;margin:0 0 6px;position:relative}
+.empty p{margin:0 auto;max-width:440px;color:var(--muted);font-size:12.5px;position:relative}
+.empty code{font-family:var(--font-mono);color:#A5F3FC;font-size:11.5px}
+.empty .retry{margin-top:14px;position:relative;height:36px;padding:0 14px;border-radius:10px;border:1px solid rgba(34,211,238,.4);background:rgba(34,211,238,.08);color:#A5F3FC;font-size:12px;font-weight:600}
+
+/* ===== Mobile filter bar ===== */
+.mobfilter{position:fixed;left:0;right:0;bottom:0;z-index:45;display:flex;gap:6px;padding:8px 10px calc(8px + env(safe-area-inset-bottom));background:rgba(7,8,11,.93);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-top:1px solid var(--line)}
+.mobfilter .pill{flex:1;justify-content:center;padding:0 6px;height:36px}
+
+/* ===== Modal ===== */
+.modal{position:fixed;inset:0;z-index:80;display:flex;align-items:center;justify-content:center;padding:18px;background:rgba(3,4,6,.72);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+.modal-card{width:100%;max-width:360px;background:linear-gradient(180deg,var(--card2),var(--card));border:1px solid var(--line);border-radius:16px;padding:18px;box-shadow:0 30px 60px -20px rgba(0,0,0,.9)}
+.modal-card h3{font-family:var(--font-head);font-size:15px;margin:0 0 4px;letter-spacing:.03em}
+.modal-card p{margin:0 0 12px;color:var(--muted);font-size:12px;overflow-wrap:anywhere}
+.modal-card label{display:block;font-family:var(--font-mono);font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin-bottom:5px}
+.modal-card input{width:100%;height:38px;border-radius:10px;border:1px solid var(--line);background:#0B0D13;padding:0 11px;font-family:var(--font-mono);font-size:12px;outline:none}
+.modal-card input:focus{border-color:rgba(34,211,238,.55)}
+.modal-err{min-height:16px;margin:7px 0 0;font-size:11.5px;color:#FDA4AF}
+.modal-actions{display:flex;gap:8px;margin-top:10px}
+.modal-actions button{flex:1;height:38px;border-radius:10px;border:1px solid var(--line);background:var(--card);font-weight:600;font-size:12.5px;color:var(--muted)}
+.modal-actions button.primary{border-color:rgba(244,63,94,.5);background:rgba(244,63,94,.14);color:#FDA4AF}
+.modal-actions button.primary:hover{background:rgba(244,63,94,.22)}
+
+/* ===== Toasts ===== */
+.toast-wrap{position:fixed;right:12px;bottom:76px;z-index:90;display:flex;flex-direction:column;gap:8px;max-width:min(340px,calc(100vw - 24px));pointer-events:none}
+.toast{background:rgba(18,21,29,.96);border:1px solid var(--line);border-left:3px solid var(--cyan);border-radius:10px;padding:9px 12px;font-size:12px;color:#DDE3EF;box-shadow:0 14px 34px -14px rgba(0,0,0,.9);animation:toastIn .2s ease-out;overflow-wrap:anywhere}
+.toast.warn{border-left-color:var(--amber)}
+.toast.crit{border-left-color:var(--crimson)}
+.toast.info{border-left-color:var(--lime)}
+@keyframes toastIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+
+@media(min-width:760px){
+  .cmdbar{padding:11px 24px}
+  main{padding:18px 24px 56px}
+  .kpistrip{grid-template-columns:repeat(6,minmax(0,1fr));gap:10px;margin-bottom:14px}
+  .kpi{padding:10px 13px}
+  .kpi-value{font-size:22px}
+  .pills.desktop{display:flex}
+  .grid{grid-template-columns:repeat(auto-fill,minmax(344px,1fr));gap:14px}
+  .mobfilter{display:none}
+  .card{padding:15px 16px 14px}
+  .toast-wrap{bottom:16px;right:18px}
+}
+@media(max-width:420px){
+  .brand-sub{display:none}
+  .brand{gap:8px}
+  .brand .emblem{width:30px;height:30px}
+  .brand-name{font-size:13px;letter-spacing:.07em}
+  .live-badge{padding:6px 8px;font-size:9px;letter-spacing:.06em}
+  .cmdbar{gap:6px;padding:10px 12px}
+  .timer{font-size:26px}
+  .metrics{gap:5px}
+  .metric{padding:6px 6px}
+  .feed-head{gap:7px;padding:10px 11px}
+  .feed-title{font-size:11.5px;letter-spacing:.05em}
+}
+@media(prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation-duration:.001ms!important;transition-duration:.001ms!important}
+}
 </style>
 </head>
 <body>
-<div class="backdrop"></div>
+<div class="bg-fx" aria-hidden="true"></div>
 
-<div class="shell">
-  <header class="top">
-    <div class="brand">
-      <div class="mark" aria-hidden="true">
-        <svg viewBox="0 0 24 24" fill="none" stroke="#7ef9ff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M3 12h4l2-5 3 10 2.5-6 1.5 3h5" />
-        </svg>
-      </div>
-      <div>
-        <h1>AFK Monitor</h1>
-        <p>Papan pemantau akaun Roblox</p>
-      </div>
+<header class="cmdbar">
+  <div class="brand">
+    <svg class="emblem" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+      <defs>
+        <linearGradient id="emG1" x1="8" y1="6" x2="56" y2="60" gradientUnits="userSpaceOnUse">
+          <stop stop-color="#22D3EE"/><stop offset="1" stop-color="#34D399"/>
+        </linearGradient>
+      </defs>
+      <path d="M32 4 55 12v18c0 14-9.6 24.4-23 30C18.6 54.4 9 44 9 30V12L32 4Z" fill="#0A0D13" stroke="url(#emG1)" stroke-width="2.5" stroke-linejoin="round"/>
+      <circle cx="32" cy="29" r="14" stroke="#22D3EE" stroke-opacity=".35" stroke-width="1.4" stroke-dasharray="3 3.2"/>
+      <circle cx="32" cy="29" r="8.5" stroke="#34D399" stroke-width="1.6"/>
+      <circle cx="32" cy="29" r="3" fill="#34D399"/>
+      <path d="M32 29V8" stroke="#22D3EE" stroke-width="1.2" stroke-opacity=".55"/>
+      <path d="M23.5 37.5l5-5.2 3.4 3 7.6-10.2" stroke="#22D3EE" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+    </svg>
+    <div class="brand-text">
+      <div class="brand-name">AFK <span>MONITOR</span></div>
+      <div class="brand-sub">Stealth Obsidian Command Deck · v4.1</div>
     </div>
+  </div>
+  <div class="cmd-right">
+    <div class="live-badge" id="liveBadge" title="Status sambungan Firebase Realtime Database"><span class="live-dot"></span><span id="liveText">MENYAMBUNG</span></div>
+    <button class="ibtn" id="audioBtn" type="button" aria-label="Hidupkan atau matikan bunyi amaran" aria-pressed="false" title="Bunyi amaran">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4V5Z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 5.5a9 9 0 0 1 0 13"/></svg>
+    </button>
+  </div>
+</header>
 
-    <div class="top-actions">
-      <span id="liveBadge" class="live"><span class="dot"></span><span id="liveText">Langsung</span></span>
-      <button id="pauseBtn" class="ghost" type="button">Jeda</button>
-      <button id="refreshBtn" class="primary" type="button">Muat Semula</button>
-      <button id="adminBtn" class="ghost" type="button">Kunci Admin</button>
-    </div>
-  </header>
-
-  <section class="admin hidden" id="adminPanel">
-    <input id="apiKeyInput" type="password" placeholder="API_SECRET untuk padam pemain" autocomplete="off" />
-    <button id="saveKeyBtn" class="primary" type="button">Simpan Kunci</button>
-    <button id="clearKeyBtn" class="ghost" type="button">Hapus Kunci</button>
-    <p class="note">Kunci disimpan dalam localStorage penyemak imbas ini sahaja. Ia dihantar dalam header x-api-key.</p>
+<main>
+  <section class="kpistrip" aria-label="Ringkasan metrik">
+    <div class="kpi k-total"><div class="kpi-label"><i></i>Jumlah Akaun</div><div class="kpi-value" id="kpiTotal">0</div></div>
+    <div class="kpi k-online"><div class="kpi-label"><i></i>Online</div><div class="kpi-value" id="kpiOnline">0</div></div>
+    <div class="kpi k-standby"><div class="kpi-label"><i></i>Standby</div><div class="kpi-value" id="kpiStandby">0</div></div>
+    <div class="kpi k-offline"><div class="kpi-label"><i></i>Offline</div><div class="kpi-value" id="kpiOffline">0</div></div>
+    <div class="kpi k-ping"><div class="kpi-label"><i></i>Purata Ping</div><div class="kpi-value" id="kpiPing">—</div></div>
+    <div class="kpi k-fps"><div class="kpi-label"><i></i>Purata FPS</div><div class="kpi-value" id="kpiFps">—</div></div>
   </section>
 
-  <section class="kpis">
-    <div class="kpi c1">
-      <div class="label">Jumlah Akaun</div>
-      <div class="value" id="kpiTotal">0</div>
-      <div class="hint">Pemain dalam KV</div>
+  <section class="toolbar" aria-label="Carian dan tapisan">
+    <div class="search">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+      <input id="searchInput" type="search" placeholder="Cari pemain, game atau stat..." autocomplete="off" spellcheck="false" aria-label="Cari pemain">
     </div>
-    <div class="kpi c2">
-      <div class="label">Aktif</div>
-      <div class="value" id="kpiActive">0</div>
-      <div class="hint">Kemas kini &le; 15 minit</div>
-    </div>
-    <div class="kpi c3">
-      <div class="label">Luar Talian</div>
-      <div class="value" id="kpiOffline">0</div>
-      <div class="hint">&gt; 15 minit tanpa laporan</div>
-    </div>
-    <div class="kpi c4">
-      <div class="label">Purata Ping</div>
-      <div class="value" id="kpiPing">—</div>
-      <div class="hint">Pemain aktif sahaja</div>
-    </div>
-  </section>
-
-  <section class="controls">
-    <label class="search">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
-      <input id="searchInput" type="search" placeholder="Cari pemain, permainan atau jenis..." autocomplete="off" />
-    </label>
-
-    <div class="pills" id="statusPills">
-      <button class="pill active" data-status="all" type="button">Semua</button>
-      <button class="pill" data-status="active" type="button">Aktif</button>
-      <button class="pill" data-status="offline" type="button">Luar Talian</button>
-    </div>
-
-    <select id="sortSelect" aria-label="Susun">
+    <select class="ctl" id="sortSelect" aria-label="Susun pemain">
       <option value="recent">Terbaharu</option>
-      <option value="duration">Tempoh Terlama</option>
-      <option value="ping">Ping Tertinggi</option>
+      <option value="duration">Tempoh AFK tertinggi</option>
+      <option value="name">Nama (A-Z)</option>
+      <option value="ping">Ping tertinggi</option>
+      <option value="fps">FPS tertinggi</option>
+      <option value="oldest">Paling lama dikemas kini</option>
     </select>
-
-    <button id="exportJsonBtn" class="ghost" type="button">JSON</button>
-    <button id="exportCsvBtn" class="ghost" type="button">CSV</button>
-    <button id="beepBtn" class="ghost" type="button" aria-pressed="false">Beep: Off</button>
+    <div class="pills desktop" role="group" aria-label="Tapisan status">
+      <button class="pill active" type="button" data-filter="all">Semua <b data-count="all">0</b></button>
+      <button class="pill" type="button" data-filter="online">Online <b data-count="online">0</b></button>
+      <button class="pill" type="button" data-filter="standby">Standby <b data-count="standby">0</b></button>
+      <button class="pill" type="button" data-filter="offline">Offline <b data-count="offline">0</b></button>
+    </div>
+    <div class="tool-right">
+      <button class="btn-ghost" id="pauseBtn" type="button" title="Jeda atau sambung muat semula automatik">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M9 5v14M15 5v14"/></svg>
+        <span id="pauseTxt">Jeda</span>
+      </button>
+      <button class="btn-ghost" id="exportJson" type="button" title="Eksport semua data sebagai JSON">JSON</button>
+      <button class="btn-ghost" id="exportCsv" type="button" title="Eksport semua data sebagai CSV">CSV</button>
+      <span class="sync-label" id="syncLabel">Segerak 15s</span>
+    </div>
   </section>
 
-  <div class="grid" id="grid">
-    <div class="skeleton"></div>
-    <div class="skeleton"></div>
-    <div class="skeleton"></div>
-  </div>
+  <section class="feed" id="feedWrap" aria-label="Log aktiviti langsung">
+    <button class="feed-head" id="feedToggle" type="button" aria-expanded="true" aria-controls="feedBody">
+      <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M4 12h10M4 18h13"/><circle cx="19" cy="12" r="1.6" fill="currentColor"/></svg>
+      <span class="feed-title">Log Aktiviti Langsung</span>
+      <span class="feed-badge">TERAKHIR <b id="feedCount">0</b></span>
+      <svg class="feed-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+    </button>
+    <div class="feed-body" id="feedBody">
+      <div class="feed-empty">Belum ada peristiwa.</div>
+    </div>
+  </section>
 
-  <div class="empty" id="emptyState" hidden>
-    <h3>Tiada data lagi</h3>
-    <p>Jalankan <strong>afk-monitor.lua</strong> di Roblox, isi URL Web dan API Secret dalam tab “Web Dashboard”, kemudian tekan “Mula Laporan”.</p>
-  </div>
+  <section class="grid" id="grid" aria-live="polite"></section>
 
-  <footer class="foot">
-    <span id="lastUpdate">Belum dimuatkan</span> · Muat semula automatik setiap 15 saat (<span id="countdown">15</span>s)
-  </footer>
+  <section class="empty" id="emptyState">
+    <svg class="watermark" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+      <path d="M32 4 55 12v18c0 14-9.6 24.4-23 30C18.6 54.4 9 44 9 30V12L32 4Z" stroke="#22D3EE" stroke-width="2"/>
+      <circle cx="32" cy="29" r="14" stroke="#22D3EE" stroke-width="1.4" stroke-dasharray="3 3.2"/>
+      <circle cx="32" cy="29" r="8.5" stroke="#34D399" stroke-width="1.6"/>
+      <circle cx="32" cy="29" r="3" fill="#34D399"/>
+      <path d="M23.5 37.5l5-5.2 3.4 3 7.6-10.2" stroke="#34D399" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+    </svg>
+    <h2 id="emptyTitle">Menyambung ke Firebase Realtime Database...</h2>
+    <p id="emptyText">Papan pemantau sedang memuatkan data. Pastikan peraturan Firebase sudah diterbitkan.</p>
+    <button class="retry" id="retryBtn" type="button" hidden>Cuba Lagi</button>
+  </section>
+</main>
+
+<nav class="mobfilter" aria-label="Tapisan pantas">
+  <button class="pill active" type="button" data-filter="all">Semua <b data-count="all">0</b></button>
+  <button class="pill" type="button" data-filter="online">Online <b data-count="online">0</b></button>
+  <button class="pill" type="button" data-filter="standby">Standby <b data-count="standby">0</b></button>
+  <button class="pill" type="button" data-filter="offline">Offline <b data-count="offline">0</b></button>
+</nav>
+
+<div class="modal" id="keyModal" hidden>
+  <form class="modal-card" id="keyForm" autocomplete="off">
+    <h3>Padam akaun</h3>
+    <p id="modalDesc">Masukkan API Secret untuk memadam akaun ini dari Firebase.</p>
+    <label for="apiKeyInput">API Secret</label>
+    <input id="apiKeyInput" type="password" placeholder="API_SECRET Cloudflare" autocomplete="off" spellcheck="false">
+    <p class="modal-err" id="modalErr"></p>
+    <div class="modal-actions">
+      <button type="button" id="modalCancel">Batal</button>
+      <button type="submit" class="primary" id="modalConfirm">Padam Akaun</button>
+    </div>
+  </form>
 </div>
 
-<div class="toasts" id="toasts" aria-live="polite"></div>
+<div class="toast-wrap" id="toastWrap" aria-live="polite"></div>
 
-<script>
-(function () {
-  "use strict";
+<script type="module">
+// =====================================================================
+// AFK MONITOR v4.1 - Command Deck
+// Sumber data: Firebase Realtime Database (/players, /events) melalui onValue.
+// Fallback: GET /api/status?t=<masa> (no-store). Padam: DELETE /api/delete.
+// =====================================================================
+const FIREBASE_CONFIG = {
+  databaseURL: "https://tgsa-d6585-default-rtdb.asia-southeast1.firebasedatabase.app",
+  projectId: "tgsa-d6585",
+  authDomain: "tgsa-d6585.firebaseapp.com"
+};
+const SDK_BASE = "https://www.gstatic.com/firebasejs/10.12.5/";
+const REFRESH_MS = 15000;
+const STALE_MS = 150000;        // heartbeat skrip setiap 45s; 2+ heartbeat hilang = tiada isyarat
+const HIGH_PING = 250;
+const HISTORY_SHOW = 12;
+const KEY_STORE = "afk_api_key";
+const AUDIO_STORE = "afk_audio_alert";
+const FEED_STORE = "afk_feed_open";
+const FILTER_STORE = "afk_filter";
 
-  var ACTIVE_MS = 15 * 60 * 1000;
-  var REFRESH_MS = 15000;
-  var HIGH_PING = 250;
-  var STORE_KEY = "afkmonitor.apiKey";
-  var STORE_BEEP = "afkmonitor.beep";
+const $ = (sel, root) => (root || document).querySelector(sel);
+const $$ = (sel, root) => Array.from((root || document).querySelectorAll(sel));
 
-  var state = {
-    players: [],
-    search: "",
-    status: "all",
-    sort: "recent",
-    paused: false,
-    beep: false,
-    apiKey: "",
-    loading: false,
-    countdown: 15,
-    alerted: {},
-    loadedOnce: false
-  };
+const state = {
+  players: new Map(),
+  events: [],
+  mode: "connecting",          // connecting | rtdb | poll | error
+  skew: 0,
+  filter: "all",
+  sort: "recent",
+  query: "",
+  paused: false,
+  audio: false,
+  audioCtx: null,
+  feedOpen: true,
+  nonceSeen: new Map(),
+  snapUntil: new Map(),
+  prevStatus: new Map(),
+  prevPingHigh: new Map(),
+  sig: new Map(),
+  viewKeys: [],
+  apiKey: "",
+  pendingDelete: null,
+  nextRefreshAt: Date.now() + REFRESH_MS,
+  lastDataAt: 0,
+  error: "",
+  rtdbOk: false,
+  deletedLocally: new Set()
+};
 
-  var el = {
-    grid: document.getElementById("grid"),
-    empty: document.getElementById("emptyState"),
-    kpiTotal: document.getElementById("kpiTotal"),
-    kpiActive: document.getElementById("kpiActive"),
-    kpiOffline: document.getElementById("kpiOffline"),
-    kpiPing: document.getElementById("kpiPing"),
-    search: document.getElementById("searchInput"),
-    pills: document.getElementById("statusPills"),
-    sort: document.getElementById("sortSelect"),
-    liveBadge: document.getElementById("liveBadge"),
-    liveText: document.getElementById("liveText"),
-    pauseBtn: document.getElementById("pauseBtn"),
-    refreshBtn: document.getElementById("refreshBtn"),
-    adminBtn: document.getElementById("adminBtn"),
-    adminPanel: document.getElementById("adminPanel"),
-    apiKeyInput: document.getElementById("apiKeyInput"),
-    saveKeyBtn: document.getElementById("saveKeyBtn"),
-    clearKeyBtn: document.getElementById("clearKeyBtn"),
-    exportJsonBtn: document.getElementById("exportJsonBtn"),
-    exportCsvBtn: document.getElementById("exportCsvBtn"),
-    beepBtn: document.getElementById("beepBtn"),
-    lastUpdate: document.getElementById("lastUpdate"),
-    countdown: document.getElementById("countdown"),
-    toasts: document.getElementById("toasts")
-  };
+// ---------- Utiliti ----------
+function esc(v) {
+  return String(v === null || v === undefined ? "" : v).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+function num(v, fb) {
+  const n = Number(v);
+  return Number.isFinite(n) ? n : (fb === undefined ? 0 : fb);
+}
+function clamp(n, lo, hi) { return Math.min(hi, Math.max(lo, n)); }
+function safeInt(v) { const n = Math.floor(num(v, 0)); return n > 0 ? n : 0; }
+function safeUrl(u) { return typeof u === "string" && /^https?:\/\//i.test(u) ? u : ""; }
+function fmtDur(sec) {
+  sec = Math.max(0, Math.floor(num(sec, 0)));
+  const j = Math.floor(sec / 3600);
+  const m = Math.floor((sec % 3600) / 60);
+  const s = sec % 60;
+  return j + "j " + m + "m " + s + "s";
+}
+function fmtMMSS(ms) {
+  const t = Math.max(0, Math.ceil(num(ms, 0) / 1000));
+  const m = Math.floor(t / 60);
+  const s = t % 60;
+  return String(m).padStart(2, "0") + ":" + String(s).padStart(2, "0");
+}
+function fmtTime(ms) {
+  const d = new Date(num(ms, 0));
+  if (Number.isNaN(d.getTime())) return "--:--:--";
+  return d.toLocaleTimeString("ms-MY", { hour12: false, hour: "2-digit", minute: "2-digit", second: "2-digit" });
+}
+function relTime(ms, now) {
+  const d = Math.max(0, Math.floor((now - num(ms, 0)) / 1000));
+  if (d < 5) return "baru sahaja";
+  if (d < 60) return d + "s lalu";
+  if (d < 3600) return Math.floor(d / 60) + "m lalu";
+  if (d < 86400) return Math.floor(d / 3600) + "j lalu";
+  return Math.floor(d / 86400) + "h lalu";
+}
+function entries(obj) {
+  if (Array.isArray(obj)) return obj.map((v, i) => [String(i), v]);
+  if (obj && typeof obj === "object") return Object.keys(obj).map((k) => [k, obj[k]]);
+  return [];
+}
+function stamp() {
+  const d = new Date();
+  const p = (n) => String(n).padStart(2, "0");
+  return d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()) + "-" + p(d.getHours()) + p(d.getMinutes()) + p(d.getSeconds());
+}
 
-  /* ---------- Utiliti ---------- */
+// ---------- Normalisasi rekod ----------
+function normalizePlayer(raw, key) {
+  if (!raw || typeof raw !== "object" || !raw.player) return null;
+  const history = entries(raw.history)
+    .map(([, h]) => h)
+    .filter((h) => h && typeof h === "object")
+    .map((h) => ({ pingMs: Math.round(num(h.pingMs, -1)), fps: Math.max(0, Math.round(num(h.fps, 0))), at: Math.round(num(h.at, 0)) }))
+    .slice(-HISTORY_SHOW);
 
-  function esc(value) {
-    return String(value == null ? "" : value)
-      .replace(/&/g, "&amp;")
-      .replace(/</g, "&lt;")
-      .replace(/>/g, "&gt;")
-      .replace(/"/g, "&quot;")
-      .replace(/'/g, "&#39;");
-  }
+  const reasons = entries(raw.disconnectReasons)
+    .map(([, r]) => r)
+    .filter((r) => r && typeof r === "object" && typeof r.reason === "string")
+    .map((r) => ({ reason: String(r.reason).slice(0, 160), at: Math.round(num(r.at, 0)) }))
+    .slice(0, 5);
 
-  function num(value, fallback) {
-    var n = Number(value);
-    return isFinite(n) ? n : fallback;
-  }
-
-  function toast(message, kind) {
-    var node = document.createElement("div");
-    node.className = "toast" + (kind ? " " + kind : "");
-    node.textContent = String(message);
-    el.toasts.appendChild(node);
-    window.setTimeout(function () {
-      node.remove();
-    }, 4200);
-  }
-
-  function isActive(player) {
-    return Date.now() - num(player.updatedAt, 0) <= ACTIVE_MS;
-  }
-
-  function isHighPing(player) {
-    var p = num(player.pingMs, num(player.ping, -1));
-    return p > HIGH_PING;
-  }
-
-  function relTime(ts) {
-    var diff = Date.now() - num(ts, 0);
-    if (diff < 0) diff = 0;
-    var s = Math.floor(diff / 1000);
-    if (s < 10) return "baru sahaja";
-    if (s < 60) return s + " saat lalu";
-    var m = Math.floor(s / 60);
-    if (m < 60) return m + " minit lalu";
-    var h = Math.floor(m / 60);
-    if (h < 24) return h + " jam lalu";
-    var d = Math.floor(h / 24);
-    return d + " hari lalu";
-  }
-
-  function initials(name) {
-    var parts = String(name || "?").replace(/[^A-Za-z0-9 _-]/g, " ").trim().split(/[\s_-]+/);
-    var out = "";
-    for (var i = 0; i < parts.length && out.length < 2; i++) {
-      if (parts[i]) out += parts[i].charAt(0).toUpperCase();
+  const gains = {};
+  if (raw.gains && typeof raw.gains === "object" && !Array.isArray(raw.gains)) {
+    for (const k of Object.keys(raw.gains).slice(0, 6)) {
+      const v = num(raw.gains[k], NaN);
+      if (Number.isFinite(v) && v !== 0) gains[k] = v;
     }
-    return out || "?";
   }
 
-  function durationSeconds(text) {
-    var m = String(text || "").match(/(\d+)\s*j\s*(\d+)\s*m\s*(\d+)\s*s/i);
-    if (m) return Number(m[1]) * 3600 + Number(m[2]) * 60 + Number(m[3]);
-    var n = Number(text);
-    return isFinite(n) ? n : 0;
+  const dayRaw = raw.daily && typeof raw.daily === "object" ? raw.daily : null;
+  const daily = dayRaw ? {
+    date: String(dayRaw.date || ""),
+    seconds: Math.max(0, num(dayRaw.seconds, 0)),
+    reports: Math.max(0, num(dayRaw.reports, 0)),
+    antiAfk: Math.max(0, num(dayRaw.antiAfk, 0)),
+    disconnects: Math.max(0, num(dayRaw.disconnects, 0))
+  } : null;
+
+  const status = raw.status === "standby" || raw.status === "offline" ? raw.status : "online";
+  const pingRaw = num(raw.pingMs, -1);
+  const fpsRaw = num(raw.fps, 0);
+  const limitMin = Math.max(0, Math.round(num(raw.sessionLimitMin, 0)));
+
+  return {
+    key: key || String(raw.player),
+    player: String(raw.player),
+    userId: safeInt(raw.userId),
+    game: String(raw.game || "Tidak Diketahui"),
+    type: String(raw.type || "Umum / Lain-lain"),
+    creator: String(raw.creator || ""),
+    placeId: safeInt(raw.placeId),
+    gameId: safeInt(raw.gameId),
+    jobId: String(raw.jobId || ""),
+    gameIcon: safeUrl(raw.gameIcon),
+    status,
+    durationSec: Math.max(0, Math.round(num(raw.durationSec, 0))),
+    reset: raw.reset === true,
+    sessionNonce: String(raw.sessionNonce || ""),
+    pingMs: pingRaw >= 0 ? Math.round(pingRaw) : null,
+    fps: fpsRaw > 0 ? Math.round(fpsRaw) : null,
+    antiAfkCount: Math.max(0, Math.round(num(raw.antiAfkCount, 0))),
+    lastAntiAfkAt: num(raw.lastAntiAfkAt, 0),
+    lastAntiAfkStatus: String(raw.lastAntiAfkStatus || ""),
+    autoClick: raw.autoClick === true,
+    autoClickDelay: num(raw.autoClickDelay, 0.5),
+    batterySaver: raw.batterySaver === true,
+    cctvActive: raw.cctvActive === true,
+    cctvTarget: String(raw.cctvTarget || ""),
+    cctvMode: raw.cctvMode === "presence" ? "presence" : "server",
+    standbyReason: String(raw.standbyReason || ""),
+    disconnectReason: String(raw.disconnectReason || ""),
+    disconnectReasons: reasons,
+    stats: String(raw.stats || ""),
+    gains,
+    sessionLimitMin: limitMin,
+    sessionLimitSec: Math.max(0, Math.round(num(raw.sessionLimitSec, limitMin * 60))),
+    sessionLimitReached: raw.sessionLimitReached === true,
+    daily,
+    reportIntervalSec: Math.max(30, Math.round(num(raw.reportIntervalSec, 600))),
+    reportCount: Math.max(0, Math.round(num(raw.reportCount, 0))),
+    lastReportAt: num(raw.lastReportAt, 0),
+    nextReportAt: num(raw.nextReportAt, 0),
+    watchdog: raw.watchdog === "degraded" ? "degraded" : "ok",
+    history,
+    firstSeenAt: num(raw.firstSeenAt, 0),
+    updatedAt: num(raw.updatedAt, 0)
+  };
+}
+
+function normalizeEvents(list) {
+  return entries(list)
+    .map(([, e]) => e)
+    .filter((e) => e && typeof e === "object")
+    .map((e) => ({
+      id: String(e.id || ""),
+      type: String(e.type || "info"),
+      level: ["info", "warn", "crit"].includes(e.level) ? e.level : "info",
+      player: String(e.player || ""),
+      message: String(e.message || ""),
+      at: num(e.at, 0)
+    }))
+    .sort((a, b) => b.at - a.at)
+    .slice(0, 20);
+}
+
+// ---------- Kiraan masa sebenar (ketat) ----------
+// Timer hanya berdetak bila status === "online". Beku serta-merta bila offline / standby / timeout.
+// Snapshot 0j 0m 0s serta-merta bila reset === true, durationSec === 0, atau sessionNonce baharu.
+function derive(p, now) {
+  const stale = p.status !== "offline" && (now - p.updatedAt) > STALE_MS;
+  let eff = p.status;
+  if (eff !== "offline" && stale) eff = "offline";
+
+  let sec = 0;
+  const snapZero = p.reset === true || now < (state.snapUntil.get(p.key) || 0);
+  if (eff === "online") {
+    if (snapZero) {
+      sec = 0;
+    } else {
+      sec = p.durationSec + Math.max(0, (now - p.updatedAt) / 1000);
+      if (p.sessionLimitSec > 0) sec = Math.min(sec, p.sessionLimitSec);
+    }
+  } else {
+    // Standby / offline / timeout: timer beku pada nilai terakhir.
+    sec = snapZero ? 0 : p.durationSec;
+  }
+  return { status: eff, stale: stale, sec: Math.floor(Math.max(0, sec)), rawStatus: p.status };
+}
+
+function reportProgress(p, d, now) {
+  if (d.status === "offline") return { pct: 0, text: d.stale ? "Tiada isyarat" : "Dijeda (offline)" };
+  const interval = p.reportIntervalSec * 1000;
+  if (p.watchdog === "degraded") return { pct: 100, text: "Laporan lewat" };
+  let nextAt = p.nextReportAt;
+  if (!nextAt || nextAt <= 0) nextAt = (p.lastReportAt || p.updatedAt) + interval;
+  const remaining = Math.max(0, nextAt - now);
+  const pct = clamp(100 * (1 - remaining / interval), 0, 100);
+  return { pct: pct, text: remaining > 0 ? fmtMMSS(remaining) : "Menghantar..." };
+}
+
+// ---------- Data masuk ----------
+function recvPlayers(raw) {
+  const now = Date.now() + state.skew;
+  const next = new Map();
+  for (const [k, item] of entries(raw)) {
+    if (!item || typeof item !== "object") continue;
+    const name = String(item.player || k);
+    if (state.deletedLocally.has(name)) continue;
+    const p = normalizePlayer(item, name);
+    if (!p) continue;
+    next.set(p.key, p);
+
+    // Snapshot 0j 0m 0s: reset === true, durationSec === 0, atau sessionNonce baharu.
+    // Selepas 1 saat, timer berdetak semula dari nilai rekod (jika online).
+    const seen = state.nonceSeen.get(p.key);
+    let snap = p.reset === true || p.durationSec === 0;
+    if (seen === undefined) {
+      state.nonceSeen.set(p.key, p.sessionNonce);
+    } else if (p.sessionNonce && seen !== p.sessionNonce) {
+      state.nonceSeen.set(p.key, p.sessionNonce);
+      snap = true;
+    }
+    if (snap) state.snapUntil.set(p.key, now + 1000);
   }
 
-  function beep() {
-    if (!state.beep) return;
-    try {
-      var Ctx = window.AudioContext || window.webkitAudioContext;
-      if (!Ctx) return;
-      var ctx = new Ctx();
-      var osc = ctx.createOscillator();
-      var gain = ctx.createGain();
-      osc.type = "sine";
-      osc.frequency.setValueAtTime(880, ctx.currentTime);
-      osc.frequency.exponentialRampToValueAtTime(440, ctx.currentTime + 0.22);
-      gain.gain.setValueAtTime(0.0001, ctx.currentTime);
-      gain.gain.exponentialRampToValueAtTime(0.18, ctx.currentTime + 0.02);
-      gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.3);
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start();
-      osc.stop(ctx.currentTime + 0.32);
-      osc.onended = function () { ctx.close(); };
-    } catch (err) { /* senyap sahaja */ }
-  }
+  handleAlerts(next, now);
 
-  /* ---------- Sparkline ---------- */
+  state.players = next;
+  state.lastDataAt = Date.now();
+  if (state.players.size > 0) state.error = "";
+  renderAll();
+}
 
-  function sparkline(history) {
-    var points = [];
-    if (Array.isArray(history)) {
-      history.forEach(function (item) {
-        var v = typeof item === "number" ? item : num(item && item.pingMs, -1);
-        if (isFinite(v) && v >= 0) points.push(v);
+function recvEvents(raw) {
+  state.events = normalizeEvents(raw);
+  renderFeed();
+}
+
+function handleAlerts(next, now) {
+  const alerts = [];
+  for (const p of next.values()) {
+    const d = derive(p, now);
+    const prev = state.prevStatus.get(p.key);
+    if (prev !== undefined && prev !== "offline" && d.status === "offline") {
+      alerts.push({
+        kind: "crit",
+        text: p.player + " offline" + (d.stale ? " (tiada isyarat)" : (p.disconnectReason ? ": " + p.disconnectReason : ""))
       });
+    } else if (prev !== undefined && prev !== "standby" && d.status === "standby") {
+      alerts.push({ kind: "warn", text: p.player + " standby: " + (p.standbyReason || "CCTV") });
     }
-    if (points.length < 2) {
-      return '<div class="spark"><div class="head"><span>Ping (10)</span><span>tiada data</span></div>' +
-        '<svg viewBox="0 0 240 46" preserveAspectRatio="none" aria-hidden="true"></svg></div>';
+    if (p.pingMs !== null && p.pingMs > HIGH_PING && d.status !== "offline") {
+      const wasHigh = state.prevPingHigh.get(p.key) === true;
+      if (!wasHigh) alerts.push({ kind: "warn", text: p.player + " ping tinggi: " + p.pingMs + " ms" });
+      state.prevPingHigh.set(p.key, true);
+    } else {
+      state.prevPingHigh.set(p.key, false);
     }
+    state.prevStatus.set(p.key, d.status);
+  }
+  for (const k of Array.from(state.prevStatus.keys())) {
+    if (!next.has(k)) {
+      state.prevStatus.delete(k);
+      state.prevPingHigh.delete(k);
+      state.snapUntil.delete(k);
+      state.nonceSeen.delete(k);
+    }
+  }
+  for (const a of alerts) {
+    toast(a.text, a.kind);
+    beep(a.kind);
+  }
+}
 
-    var w = 240, h = 46, pad = 5;
-    var min = Math.min.apply(null, points);
-    var max = Math.max.apply(null, points);
-    var span = (max - min) || 1;
-    var step = (w - pad * 2) / (points.length - 1);
-    var coords = points.map(function (p, i) {
-      var x = pad + i * step;
-      var y = h - pad - ((p - min) / span) * (h - pad * 2);
+// ---------- Mod sambungan ----------
+function setMode(mode) {
+  if (state.mode === mode) return;
+  state.mode = mode;
+  const badge = $("#liveBadge"), text = $("#liveText");
+  badge.classList.remove("rtdb", "poll", "error");
+  if (mode === "rtdb") { badge.classList.add("rtdb"); text.textContent = "LIVE RTDB"; }
+  else if (mode === "poll") { badge.classList.add("poll"); text.textContent = "POLLING"; }
+  else if (mode === "error") { badge.classList.add("error"); text.textContent = "LUAR TALIAN"; }
+  else { text.textContent = "MENYAMBUNG"; }
+}
+
+async function syncStatus() {
+  try {
+    const res = await fetch("api/status?t=" + Date.now(), { cache: "no-store" });
+    const data = await res.json().catch(() => null);
+    if (!res.ok || !data || data.ok !== true) {
+      throw new Error((data && data.error) || ("HTTP " + res.status));
+    }
+    state.skew = num(data.serverTime, Date.now()) - Date.now();
+    state.error = "";
+    recvPlayers(data.players || {});
+    recvEvents(data.events || []);
+    if (state.mode !== "rtdb") setMode("poll");
+  } catch (err) {
+    state.error = err && err.message ? err.message : String(err);
+    if (state.mode !== "rtdb" && state.players.size === 0) {
+      setMode("error");
+      renderAll();
+    }
+  }
+}
+
+async function initRealtime() {
+  try {
+    const [appMod, dbMod] = await Promise.all([
+      import(SDK_BASE + "firebase-app.js"),
+      import(SDK_BASE + "firebase-database.js")
+    ]);
+    const app = appMod.initializeApp(FIREBASE_CONFIG);
+    const db = dbMod.getDatabase(app);
+
+    dbMod.onValue(dbMod.ref(db, ".info/connected"), (snap) => {
+      if (snap.val() === true) setMode("rtdb");
+    });
+    dbMod.onValue(dbMod.ref(db, ".info/serverTimeOffset"), (snap) => {
+      const off = Number(snap.val());
+      if (Number.isFinite(off)) state.skew = off;
+    });
+    dbMod.onValue(dbMod.ref(db, "players"), (snap) => {
+      state.rtdbOk = true;
+      recvPlayers(snap.val() || {});
+    }, (err) => {
+      state.error = err && err.message ? err.message : "RTDB read gagal";
+      if (state.mode !== "rtdb") setMode("poll");
+    });
+    dbMod.onValue(dbMod.ref(db, "events"), (snap) => {
+      recvEvents(snap.val() || {});
+    }, () => {});
+  } catch (err) {
+    state.error = err && err.message ? err.message : "SDK Firebase gagal dimuat";
+    if (state.mode !== "rtdb") setMode("poll");
+  }
+}
+
+// ---------- Paparan ----------
+const el = {
+  grid: $("#grid"),
+  feedWrap: $("#feedWrap"),
+  feedBody: $("#feedBody"),
+  feedCount: $("#feedCount"),
+  feedToggle: $("#feedToggle"),
+  empty: $("#emptyState"),
+  emptyTitle: $("#emptyTitle"),
+  emptyText: $("#emptyText"),
+  retryBtn: $("#retryBtn"),
+  search: $("#searchInput"),
+  sort: $("#sortSelect"),
+  syncLabel: $("#syncLabel"),
+  pauseBtn: $("#pauseBtn"),
+  pauseTxt: $("#pauseTxt"),
+  exportJson: $("#exportJson"),
+  exportCsv: $("#exportCsv"),
+  audioBtn: $("#audioBtn"),
+  kpiTotal: $("#kpiTotal"),
+  kpiOnline: $("#kpiOnline"),
+  kpiStandby: $("#kpiStandby"),
+  kpiOffline: $("#kpiOffline"),
+  kpiPing: $("#kpiPing"),
+  kpiFps: $("#kpiFps"),
+  modal: $("#keyModal"),
+  modalForm: $("#keyForm"),
+  modalDesc: $("#modalDesc"),
+  modalErr: $("#modalErr"),
+  apiKeyInput: $("#apiKeyInput"),
+  modalCancel: $("#modalCancel"),
+  toastWrap: $("#toastWrap")
+};
+
+function computeKpis(now) {
+  let total = 0, online = 0, standby = 0, offline = 0, pingSum = 0, pingN = 0, fpsSum = 0, fpsN = 0;
+  for (const p of state.players.values()) {
+    total += 1;
+    const d = derive(p, now);
+    if (d.status === "online") online += 1;
+    else if (d.status === "standby") standby += 1;
+    else offline += 1;
+    if (d.status !== "offline" && p.pingMs !== null) { pingSum += p.pingMs; pingN += 1; }
+    if (d.status !== "offline" && p.fps !== null) { fpsSum += p.fps; fpsN += 1; }
+  }
+  return {
+    total: total, online: online, standby: standby, offline: offline,
+    avgPing: pingN > 0 ? Math.round(pingSum / pingN) : null,
+    avgFps: fpsN > 0 ? Math.round(fpsSum / fpsN) : null
+  };
+}
+
+function renderKPI(now) {
+  const k = computeKpis(now);
+  el.kpiTotal.textContent = String(k.total);
+  el.kpiOnline.textContent = String(k.online);
+  el.kpiStandby.textContent = String(k.standby);
+  el.kpiOffline.textContent = String(k.offline);
+  el.kpiPing.innerHTML = k.avgPing === null ? "—" : esc(k.avgPing) + "<small>ms</small>";
+  el.kpiFps.innerHTML = k.avgFps === null ? "—" : esc(k.avgFps) + "<small>fps</small>";
+  for (const pill of $$("[data-count]")) {
+    const key = pill.getAttribute("data-count");
+    const v = key === "all" ? k.total : k[key];
+    pill.textContent = String(v === undefined ? 0 : v);
+  }
+}
+
+function filteredPlayers() {
+  const now = Date.now() + state.skew;
+  const q = state.query.trim().toLowerCase();
+  const arr = [];
+  for (const p of state.players.values()) {
+    const d = derive(p, now);
+    if (state.filter !== "all" && d.status !== state.filter) continue;
+    if (q) {
+      const hay = (p.player + " " + p.game + " " + p.type + " " + p.stats + " " + p.cctvTarget).toLowerCase();
+      if (!hay.includes(q)) continue;
+    }
+    arr.push({ p: p, d: d });
+  }
+  arr.sort((a, b) => {
+    if (state.sort === "oldest") return a.p.updatedAt - b.p.updatedAt;
+    if (state.sort === "duration") return b.d.sec - a.d.sec;
+    if (state.sort === "name") return a.p.player.localeCompare(b.p.player);
+    if (state.sort === "ping") return (b.p.pingMs === null ? -1 : b.p.pingMs) - (a.p.pingMs === null ? -1 : a.p.pingMs);
+    if (state.sort === "fps") return (b.p.fps === null ? -1 : b.p.fps) - (a.p.fps === null ? -1 : a.p.fps);
+    return b.p.updatedAt - a.p.updatedAt;
+  });
+  return arr;
+}
+
+function fmtGain(v) {
+  const n = Number(v);
+  if (!Number.isFinite(n)) return "0";
+  if (Number.isInteger(n)) return String(n);
+  return n.toFixed(2).replace(/0+$/, "").replace(/\.$/, "");
+}
+
+function sparkSvg(pts) {
+  const W = 300, H = 46, PX = 4, PY = 5;
+  const mk = (vals, lo, hi) => {
+    if (!vals.length) return { line: "", dot: null };
+    const data = vals.length === 1 ? [vals[0], vals[0]] : vals;
+    const span = Math.max(1, hi - lo);
+    const xy = data.map((v, i) => {
+      const x = PX + (i * (W - PX * 2)) / (data.length - 1);
+      const y = H - PY - ((clamp(v, lo, hi) - lo) / span) * (H - PY * 2);
       return [x, y];
     });
+    const line = xy.map((q, i) => (i === 0 ? "M" : "L") + q[0].toFixed(1) + "," + q[1].toFixed(1)).join(" ");
+    return { line: line, dot: xy[xy.length - 1] };
+  };
+  const pings = pts.map((h) => h.pingMs).filter((v) => Number.isFinite(v) && v >= 0);
+  const fpss = pts.map((h) => h.fps).filter((v) => Number.isFinite(v) && v > 0);
+  const pMax = Math.max.apply(null, [60, HIGH_PING].concat(pings));
+  const fMax = Math.max.apply(null, [60].concat(fpss));
+  const a = mk(pings, 0, pMax);
+  const b = mk(fpss, 0, fMax);
+  return '<svg class="spark-svg" viewBox="0 0 ' + W + " " + H + '" preserveAspectRatio="none" aria-hidden="true">' +
+    '<line x1="0" y1="' + (H - 4) + '" x2="' + W + '" y2="' + (H - 4) + '" stroke="#1B2030" stroke-width="1"/>' +
+    (a.line ? '<path d="' + a.line + '" fill="none" stroke="#22D3EE" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/>' : "") +
+    (b.line ? '<path d="' + b.line + '" fill="none" stroke="#34D399" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="4 3" vector-effect="non-scaling-stroke"/>' : "") +
+    (a.dot ? '<circle cx="' + a.dot[0].toFixed(1) + '" cy="' + a.dot[1].toFixed(1) + '" r="2.4" fill="#22D3EE"/>' : "") +
+    (b.dot ? '<circle cx="' + b.dot[0].toFixed(1) + '" cy="' + b.dot[1].toFixed(1) + '" r="2.2" fill="#34D399"/>' : "") +
+    "</svg>";
+}
 
-    var line = coords.map(function (c) { return c[0].toFixed(1) + "," + c[1].toFixed(1); }).join(" ");
-    var area = "M" + coords[0][0].toFixed(1) + "," + (h - pad) + " " +
-      coords.map(function (c) { return "L" + c[0].toFixed(1) + "," + c[1].toFixed(1); }).join(" ") +
-      " L" + coords[coords.length - 1][0].toFixed(1) + "," + (h - pad) + " Z";
-
-    var gid = "sp" + Math.random().toString(36).slice(2, 9);
-    var last = coords[coords.length - 1];
-
-    return '<div class="spark"><div class="head"><span>Ping (10)</span><span>' +
-      esc(min + "–" + max + " ms") + '</span></div>' +
-      '<svg viewBox="0 0 240 46" preserveAspectRatio="none" aria-hidden="true">' +
-      '<defs><linearGradient id="' + gid + '" x1="0" y1="0" x2="0" y2="1">' +
-      '<stop offset="0%" stop-color="#00f5ff" stop-opacity="0.55" />' +
-      '<stop offset="100%" stop-color="#a855f7" stop-opacity="0.02" />' +
-      '</linearGradient></defs>' +
-      '<path d="' + area + '" fill="url(#' + gid + ')" stroke="none" />' +
-      '<polyline points="' + line + '" fill="none" stroke="#00f5ff" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" />' +
-      '<circle cx="' + last[0].toFixed(1) + '" cy="' + last[1].toFixed(1) + '" r="2.6" fill="#a855f7" stroke="#e9f9ff" stroke-width="1" />' +
-      '</svg></div>';
+function statsChips(p) {
+  const out = [];
+  if (p.stats && p.stats !== "Tiada") {
+    for (const part of p.stats.split("|").map((s) => s.trim()).filter(Boolean).slice(0, 4)) {
+      const idx = part.indexOf(":");
+      const name = (idx > 0 ? part.slice(0, idx) : part).trim().slice(0, 24);
+      const val = (idx > 0 ? part.slice(idx + 1) : "").trim().slice(0, 20);
+      out.push('<span class="chip"><span class="chip-k">' + esc(name) + "</span>" + (val ? "<b>" + esc(val) + "</b>" : "") + "</span>");
+    }
   }
+  for (const name of Object.keys(p.gains).slice(0, 4)) {
+    const v = num(p.gains[name], 0);
+    out.push('<span class="chip gain"><span class="chip-k">' + esc(name.slice(0, 20)) + "</span><b>" + (v > 0 ? "+" : "") + esc(fmtGain(v)) + "</b></span>");
+  }
+  return out.join("");
+}
 
-  /* ---------- Kad ---------- */
+function cardHtml(p, d, now) {
+  const eff = d.status;
+  const label = eff === "online" ? "ONLINE" : eff === "standby" ? "STANDBY" : (d.stale ? "TIADA ISYARAT" : "OFFLINE");
+  const pingHigh = d.status !== "offline" && p.pingMs !== null && p.pingMs > HIGH_PING;
+  const cardClass = eff === "online" ? (pingHigh ? "is-warn" : "is-online") : eff === "standby" ? "is-standby" : "is-offline";
 
-  function cardHtml(player) {
-    var active = isActive(player);
-    var highPing = isHighPing(player);
-    var cls = "card";
-    if (!active) cls += " offline";
-    if (highPing || (!active && state.loadedOnce)) cls += " warn";
+  const initials = (p.player.trim().slice(0, 2) || "?").toUpperCase();
+  const gameInitial = (p.game.trim().charAt(0) || "?").toUpperCase();
+  const avatarUrl = p.userId > 0
+    ? "https://www.roblox.com/headshot-thumbnail/image?userId=" + p.userId + "&width=150&height=150&format=png"
+    : "";
+  const gameIconHtml = p.gameIcon
+    ? '<img class="gameicon" src="' + esc(p.gameIcon) + '" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.style.display=\'none\';this.nextElementSibling.style.display=\'flex\'"><div class="gameicon" style="display:none">' + esc(gameInitial) + "</div>"
+    : '<div class="gameicon">' + esc(gameInitial) + "</div>";
+  const avatarHtml = avatarUrl
+    ? '<img class="avatar" src="' + esc(avatarUrl) + '" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.style.display=\'none\';this.nextElementSibling.style.display=\'flex\'"><div class="avatar" style="display:none">' + esc(initials) + "</div>"
+    : '<div class="avatar">' + esc(initials) + "</div>";
 
-    var userId = num(player.userId, 0);
-    var placeId = num(player.placeId, 0);
-    var pingMs = num(player.pingMs, num(player.ping, -1));
-    var name = String(player.player || "Tanpa Nama");
-    var avatar = "";
+  const rp = reportProgress(p, d, now);
 
-    if (userId > 0) {
-      avatar = '<div class="avatar"><img src="https://www.roblox.com/headshot-thumbnail/image?userId=' +
-        encodeURIComponent(String(userId)) + '&width=150&height=150&format=png" alt="' +
-        esc(name) + '" loading="lazy" onerror="this.parentNode.textContent=\'' + esc(initials(name)) + '\'" /></div>';
+  const metrics =
+    '<div class="metric"><div class="m-lbl">Ping</div><div class="m-val mono' + (pingHigh ? " amber" : "") + '">' + (p.pingMs === null ? "—" : esc(p.pingMs) + " ms") + "</div></div>" +
+    '<div class="metric"><div class="m-lbl">FPS</div><div class="m-val mono">' + (p.fps === null ? "—" : esc(p.fps)) + "</div></div>" +
+    '<div class="metric"><div class="m-lbl">Anti-AFK</div><div class="m-val mono">' + esc(p.antiAfkCount) + "<small> kali</small></div></div>" +
+    '<div class="metric"><div class="m-lbl">Auto Click</div><div class="m-val mono ' + (p.autoClick ? "lime" : "dim") + '">' + (p.autoClick ? "ON" : "OFF") + "</div></div>";
+
+  const pts = p.history.slice(-HISTORY_SHOW);
+  const sparkHtml = '<div class="spark"><div class="spark-head"><span>Telemetri Ping / FPS</span><span class="legend"><i class="lg cyan"></i>Ping <i class="lg lime"></i>FPS</span></div>' +
+    (pts.length ? sparkSvg(pts) : '<div class="spark-empty mono">Tiada data sparkline lagi</div>') + "</div>";
+
+  let banner = "";
+  if (d.stale) banner += '<div class="banner crit">Tiada isyarat dari skrip lebih ' + Math.round(STALE_MS / 1000) + "s. Timer dibekukan.</div>";
+  else if (eff === "offline") banner += '<div class="banner crit">Offline' + (p.disconnectReason ? ": " + esc(p.disconnectReason) : " - AFK dihentikan") + "</div>";
+  else if (eff === "standby") banner += '<div class="banner amber">CCTV Standby: ' + esc(p.standbyReason || "Sasaran tidak aktif") + "</div>";
+  if (p.watchdog === "degraded") banner += '<div class="banner amber">Watchdog: laporan lewat atau gagal dihantar</div>';
+  if (pingHigh) banner += '<div class="banner amber">Ping tinggi: ' + esc(p.pingMs) + " ms (had " + HIGH_PING + " ms)</div>";
+  if (p.sessionLimitReached) banner += '<div class="banner amber">Had sesi dicapai - laporan dihentikan</div>';
+
+  const chips = statsChips(p);
+  const dailyHtml = p.daily
+    ? "Hari ini <b>" + esc(fmtDur(p.daily.seconds)) + "</b> AFK · " + esc(p.daily.reports) + " laporan · " + esc(p.daily.antiAfk) + " anti-AFK · " + esc(p.daily.disconnects) + " putus"
+    : "Ringkasan harian belum tersedia";
+
+  const playUrl = p.placeId > 0
+    ? "https://www.roblox.com/games/start?placeId=" + p.placeId + (p.jobId ? "&gameInstanceId=" + encodeURIComponent(p.jobId) : "")
+    : "";
+  const playBtn = playUrl
+    ? '<a class="btn-play" href="' + esc(playUrl) + '" target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>Buka Game</a>'
+    : '<span class="btn-play disabled"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>Buka Game</span>';
+
+  const limitRow = p.sessionLimitSec > 0
+    ? '<div class="bar-row"><div class="bar-head"><span>Had sesi</span><span class="mono" data-stext>—</span></div><div class="bar"><div class="fill amber" data-sbar></div></div></div>'
+    : "";
+
+  return '<article class="card ' + cardClass + '" data-card="1">' +
+    '<div class="card-head">' +
+      '<div class="badges">' + gameIconHtml + avatarHtml + "</div>" +
+      '<div class="names"><div class="pname">' + esc(p.player) + '</div><div class="pmeta">' + esc(p.game) + " · " + esc(p.type) + "</div></div>" +
+      '<div class="status-pill ' + eff + '"><span class="dot"></span>' + label + "</div>" +
+    "</div>" +
+    '<div class="timer-row">' +
+      '<div><div class="lbl">Tempoh AFK</div><div class="timer mono" data-timer>' + esc(fmtDur(d.sec)) + "</div></div>" +
+      '<div class="cctv-note">' + (p.cctvActive ? "CCTV " + esc(p.cctvMode === "presence" ? "Presence" : "Server") + "<br>" + esc(p.cctvTarget || "-") : "") + "</div>" +
+    "</div>" +
+    '<div class="bars">' +
+      '<div class="bar-row"><div class="bar-head"><span>Laporan seterusnya</span><span class="mono" data-rtext>' + esc(rp.text) + '</span></div><div class="bar"><div class="fill cyan" data-rbar style="width:' + rp.pct.toFixed(1) + '%"></div></div></div>' +
+      limitRow +
+    "</div>" +
+    '<div class="metrics">' + metrics + "</div>" +
+    sparkHtml +
+    (chips ? '<div class="chips">' + chips + "</div>" : "") +
+    banner +
+    '<div class="daily mono">' + dailyHtml + "</div>" +
+    '<div class="actions">' + playBtn +
+      '<button class="btn-del" type="button" data-del="' + esc(p.key) + '" title="Padam akaun" aria-label="Padam akaun ' + esc(p.player) + '"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg></button>' +
+    "</div>" +
+    '<div class="updated mono">Dikemas kini <span data-upd>—</span></div>' +
+    "</article>";
+}
+
+function renderGrid() {
+  const now = Date.now() + state.skew;
+  const arr = filteredPlayers();
+  state.viewKeys = arr.map((x) => x.p.key);
+  state.sig = new Map();
+  if (arr.length === 0) {
+    el.grid.innerHTML = "";
+  } else {
+    el.grid.innerHTML = arr.map((x) => {
+      state.sig.set(x.p.key, sigOf(x.p, x.d));
+      return cardHtml(x.p, x.d, now);
+    }).join("");
+  }
+  updateEmptyState(arr.length);
+}
+
+function sigOf(p, d) {
+  return d.status + (d.stale ? "|stale" : "") + (p.watchdog === "degraded" ? "|wd" : "");
+}
+
+function updateEmptyState(shown) {
+  const total = state.players.size;
+  if (total === 0) {
+    el.empty.hidden = false;
+    el.retryBtn.hidden = false;
+    if (state.mode === "error") {
+      el.emptyTitle.textContent = "Gagal memuat data";
+      el.emptyText.innerHTML = "Punca: <code>" + esc(state.error || "tidak diketahui") + "</code>. Pastikan peraturan Firebase sudah diterbitkan dan fungsi <code>/api/status</code> sudah deploy.";
+    } else if (state.mode === "connecting") {
+      el.emptyTitle.textContent = "Menyambung ke Firebase Realtime Database...";
+      el.emptyText.innerHTML = "Papan pemantau sedang memuatkan data.";
     } else {
-      avatar = '<div class="avatar">' + esc(initials(name)) + '</div>';
+      el.emptyTitle.textContent = "Tiada akaun dipantau lagi";
+      el.emptyText.innerHTML = "Jalankan <code>afk-monitor.lua</code> dalam Roblox, isi URL Web Dashboard dan API Secret, kemudian hidupkan <b>Hantar ke Web Dashboard</b>. Akaun akan muncul di sini dalam masa kurang 1 saat.";
     }
-
-    var pingClass = pingMs < 0 ? "idle" : (pingMs > HIGH_PING ? "bad" : "ok");
-    var pingText = pingMs < 0 ? "—" : pingMs + " ms";
-    var antiAfk = num(player.antiAfk, 0);
-    var statsText = player.stats ? String(player.stats) : "Tiada";
-
-    var gameLink = placeId > 0
-      ? '<a class="link-game" href="https://www.roblox.com/games/' + placeId + '" target="_blank" rel="noopener noreferrer">Buka Game</a>'
-      : '<span class="badge offline">Tiada PlaceId</span>';
-
-    var delBtn = state.apiKey
-      ? '<button class="mini-del" type="button" data-delete="' + esc(name) + '">Padam</button>'
-      : '';
-
-    return '<article class="' + cls + '">' +
-      '<div class="card-top">' + avatar +
-      '<div class="who">' +
-      '<h3 class="name" title="' + esc(name) + '">' + esc(name) + '</h3>' +
-      '<p class="game" title="' + esc(player.game || "") + '">' + esc(player.game || "Tidak Diketahui") + '</p>' +
-      '</div>' +
-      '<span class="badge ' + (active ? "online" : "offline") + '"><i></i>' + (active ? "Aktif" : "Offline") + '</span>' +
-      '</div>' +
-      '<div class="chip-row">' +
-      '<span class="badge type">' + esc(player.type || "Umum / Lain-lain") + '</span>' +
-      (highPing ? '<span class="badge offline" style="color:#ffc4c4;border-color:rgba(239,68,68,.45);background:rgba(239,68,68,.12)">Ping Tinggi</span>' : '') +
-      '</div>' +
-      '<div class="stats">' +
-      '<div class="stat"><div class="k">Tempoh AFK</div><div class="v">' + esc(player.duration || "0j 0m 0s") + '</div></div>' +
-      '<div class="stat"><div class="k">Ping</div><div class="v ' + pingClass + '">' + esc(pingText) + '</div></div>' +
-      '<div class="stat"><div class="k">Anti-AFK</div><div class="v">' + esc(antiAfk + " kali") + '</div></div>' +
-      '<div class="stat"><div class="k">Auto Click</div><div class="v ' + (player.autoClick ? "ok" : "idle") + '">' + (player.autoClick ? "Aktif" : "Mati") + '</div></div>' +
-      '</div>' +
-      sparkline(player.history) +
-      '<div class="lstats"><strong style="color:#8fa1bd;font-size:10px;letter-spacing:.1em;text-transform:uppercase">Leaderstats</strong><br />' + esc(statsText) + '</div>' +
-      '<div class="card-foot"><span>' + esc(relTime(player.updatedAt)) + '</span>' +
-      '<div class="foot-right">' + gameLink + delBtn + '</div></div>' +
-      '</article>';
-  }
-
-  /* ---------- Tapisan & susunan ---------- */
-
-  function visiblePlayers() {
-    var q = state.search.trim().toLowerCase();
-    var list = state.players.filter(function (p) {
-      var active = isActive(p);
-      if (state.status === "active" && !active) return false;
-      if (state.status === "offline" && active) return false;
-      if (!q) return true;
-      return [p.player, p.game, p.type, p.stats]
-        .map(function (v) { return String(v || "").toLowerCase(); })
-        .some(function (v) { return v.indexOf(q) !== -1; });
-    });
-
-    list.sort(function (a, b) {
-      if (state.sort === "duration") return durationSeconds(b.duration) - durationSeconds(a.duration);
-      if (state.sort === "ping") {
-        return num(b.pingMs, num(b.ping, -1)) - num(a.pingMs, num(a.ping, -1));
-      }
-      return num(b.updatedAt, 0) - num(a.updatedAt, 0);
-    });
-
-    return list;
-  }
-
-  /* ---------- Render ---------- */
-
-  function renderKpis() {
-    var total = state.players.length;
-    var active = 0;
-    var sum = 0;
-    var counted = 0;
-
-    state.players.forEach(function (p) {
-      if (isActive(p)) {
-        active++;
-        var ping = num(p.pingMs, num(p.ping, -1));
-        if (ping >= 0) { sum += ping; counted++; }
-      }
-    });
-
-    el.kpiTotal.textContent = String(total);
-    el.kpiActive.textContent = String(active);
-    el.kpiOffline.textContent = String(total - active);
-    el.kpiPing.textContent = counted ? Math.round(sum / counted) + " ms" : "—";
-  }
-
-  function render() {
-    renderKpis();
-
-    var list = visiblePlayers();
-
-    if (!state.loadedOnce) {
-      el.grid.innerHTML = '<div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div>';
-      el.empty.hidden = true;
-      return;
-    }
-
-    if (!list.length) {
-      el.grid.innerHTML = "";
-      el.empty.hidden = false;
-      return;
-    }
-
+  } else if (shown === 0) {
+    el.empty.hidden = false;
+    el.retryBtn.hidden = true;
+    el.emptyTitle.textContent = "Tiada akaun sepadan";
+    el.emptyText.textContent = "Cuba tukar carian atau tapisan status.";
+  } else {
     el.empty.hidden = true;
-    el.grid.innerHTML = list.map(cardHtml).join("");
   }
+}
 
-  /* ---------- Muat data ---------- */
+function renderFeed() {
+  if (!state.events.length) {
+    el.feedBody.innerHTML = '<div class="feed-empty">Belum ada peristiwa.</div>';
+  } else {
+    el.feedBody.innerHTML = state.events.map((e) =>
+      '<div class="feed-item ' + e.level + '">' +
+        '<span class="feed-time mono">' + esc(fmtTime(e.at)) + "</span>" +
+        '<span class="feed-dot"></span>' +
+        '<span class="feed-msg">' + esc(e.message) + "</span>" +
+      "</div>"
+    ).join("");
+  }
+  el.feedCount.textContent = String(state.events.length);
+}
 
-  function checkAlerts() {
-    var next = {};
-    var fresh = false;
-    var count = 0;
+function renderAll() {
+  const now = Date.now() + state.skew;
+  renderKPI(now);
+  renderGrid();
+  renderFeed();
+}
 
-    state.players.forEach(function (p) {
-      var id = String(p.player || "");
-      var active = isActive(p);
-      var alert = isHighPing(p) || (!active && state.loadedOnce);
-      if (alert) {
-        next[id] = true;
-        if (!state.alerted[id]) { fresh = true; count++; }
-      }
-    });
+// ---------- Tick 250ms: timer, bar, label segerak ----------
+function tick() {
+  const now = Date.now() + state.skew;
+  let sigChanged = false;
+  const keys = state.viewKeys;
+  for (let i = 0; i < keys.length; i++) {
+    const p = state.players.get(keys[i]);
+    const card = el.grid.children[i];
+    if (!p || !card || !card.hasAttribute("data-card")) continue;
+    const d = derive(p, now);
+    if (state.sig.get(p.key) !== sigOf(p, d)) sigChanged = true;
 
-    state.alerted = next;
+    const timerEl = card.querySelector("[data-timer]");
+    if (timerEl) timerEl.textContent = fmtDur(d.sec);
 
-    if (fresh && state.beep) {
-      beep();
-      toast(count + " akaun perlu perhatian (ping tinggi atau luar talian).", "err");
+    const rp = reportProgress(p, d, now);
+    const rbar = card.querySelector("[data-rbar]");
+    const rtext = card.querySelector("[data-rtext]");
+    if (rbar) rbar.style.width = rp.pct.toFixed(1) + "%";
+    if (rtext) rtext.textContent = rp.text;
+
+    if (p.sessionLimitSec > 0) {
+      const remaining = Math.max(0, p.sessionLimitSec - d.sec);
+      const sbar = card.querySelector("[data-sbar]");
+      const stext = card.querySelector("[data-stext]");
+      if (sbar) sbar.style.width = clamp((d.sec / p.sessionLimitSec) * 100, 0, 100).toFixed(1) + "%";
+      if (stext) stext.textContent = remaining > 0 ? fmtDur(remaining) + " lagi" : "Dicapai";
     }
+
+    const upd = card.querySelector("[data-upd]");
+    if (upd) upd.textContent = relTime(p.updatedAt, now);
   }
 
-  function load() {
-    if (state.loading) return;
-    state.loading = true;
-    el.refreshBtn.disabled = true;
+  if (sigChanged) renderGrid();
+  renderKPI(now);
 
-    fetch("/api/status", { headers: { accept: "application/json" }, cache: "no-store" })
-      .then(function (res) {
-        if (!res.ok) throw new Error("HTTP " + res.status);
-        return res.json();
-      })
-      .then(function (data) {
-        if (!data || !data.ok) throw new Error((data && data.error) || "Respons tidak sah");
-        state.players = Array.isArray(data.players) ? data.players : [];
-        state.loadedOnce = true;
-        checkAlerts();
-        render();
-        el.lastUpdate.textContent = "Dikemas kini " + new Date().toLocaleTimeString("ms-MY", { hour12: false });
-      })
-      .catch(function (err) {
-        state.loadedOnce = true;
-        if (!state.players.length) {
-          el.grid.innerHTML = "";
-          el.empty.hidden = false;
-        }
-        toast("Gagal memuatkan data: " + err.message, "err");
-        el.lastUpdate.textContent = "Ralat memuatkan data";
-      })
-      .then(function () {
-        state.loading = false;
-        el.refreshBtn.disabled = false;
-        state.countdown = REFRESH_MS / 1000;
-      });
+  // Kiraan detik segerak 15s
+  const wall = Date.now();
+  if (!state.paused && wall >= state.nextRefreshAt) {
+    state.nextRefreshAt = wall + REFRESH_MS;
+    syncStatus();
   }
-
-  /* ---------- Eksport ---------- */
-
-  function download(filename, content, mime) {
-    var blob = new Blob([content], { type: mime });
-    var url = URL.createObjectURL(blob);
-    var a = document.createElement("a");
-    a.href = url;
-    a.download = filename;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    window.setTimeout(function () { URL.revokeObjectURL(url); }, 1500);
+  const remain = Math.max(0, state.nextRefreshAt - wall);
+  if (state.paused) {
+    el.syncLabel.textContent = "Dijeda";
+  } else {
+    const sec = Math.ceil(remain / 1000);
+    el.syncLabel.textContent = (state.mode === "rtdb" ? "Segerak " : "Muat semula ") + sec + "s";
   }
+}
 
-  function stamp() {
-    var d = new Date();
-    var p = function (n) { return String(n).padStart(2, "0"); };
-    return d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()) + "-" + p(d.getHours()) + p(d.getMinutes());
-  }
+// ---------- Bunyi & toast ----------
+function toast(text, kind) {
+  const div = document.createElement("div");
+  div.className = "toast " + (kind || "info");
+  div.textContent = text;
+  el.toastWrap.appendChild(div);
+  while (el.toastWrap.children.length > 4) el.toastWrap.removeChild(el.toastWrap.firstChild);
+  setTimeout(() => { if (div.parentNode) div.parentNode.removeChild(div); }, 4600);
+}
 
-  function exportJson() {
-    var rows = visiblePlayers().map(function (p) {
-      return {
-        player: p.player,
-        userId: num(p.userId, 0),
-        game: p.game,
-        type: p.type,
-        duration: p.duration,
-        pingMs: num(p.pingMs, num(p.ping, -1)),
-        antiAfk: num(p.antiAfk, 0),
-        autoClick: !!p.autoClick,
-        stats: p.stats,
-        placeId: num(p.placeId, 0),
-        gameId: num(p.gameId, 0),
-        updatedAt: num(p.updatedAt, 0),
-        active: isActive(p),
-        history: Array.isArray(p.history) ? p.history : []
-      };
-    });
-    download("afk-monitor-" + stamp() + ".json", JSON.stringify(rows, null, 2), "application/json");
-    toast(rows.length + " rekod dieksport (JSON).", "ok");
-  }
-
-  function csvCell(value) {
-    var s = String(value == null ? "" : value).replace(/"/g, '""');
-    return '"' + s + '"';
-  }
-
-  function exportCsv() {
-    var head = ["player", "userId", "game", "type", "duration", "pingMs", "antiAfk", "autoClick", "stats", "placeId", "gameId", "updatedAt", "active"];
-    var lines = [head.join(",")];
-
-    visiblePlayers().forEach(function (p) {
-      lines.push([
-        csvCell(p.player),
-        num(p.userId, 0),
-        csvCell(p.game),
-        csvCell(p.type),
-        csvCell(p.duration),
-        num(p.pingMs, num(p.ping, -1)),
-        num(p.antiAfk, 0),
-        p.autoClick ? "ya" : "tidak",
-        csvCell(p.stats),
-        num(p.placeId, 0),
-        num(p.gameId, 0),
-        new Date(num(p.updatedAt, 0)).toISOString(),
-        isActive(p) ? "ya" : "tidak"
-      ].join(","));
-    });
-
-    download("afk-monitor-" + stamp() + ".csv", "\uFEFF" + lines.join("\r\n"), "text/csv;charset=utf-8");
-    toast((lines.length - 1) + " rekod dieksport (CSV).", "ok");
-  }
-
-  /* ---------- Padam pemain ---------- */
-
-  function deletePlayer(name) {
-    if (!state.apiKey) {
-      toast("Masukkan kunci admin dahulu.", "err");
-      return;
-    }
-    if (!window.confirm("Padam rekod pemain \"" + name + "\" dari papan pemantau?")) return;
-
-    fetch("/api/delete?player=" + encodeURIComponent(name), {
-      method: "DELETE",
-      headers: { "x-api-key": state.apiKey }
-    })
-      .then(function (res) {
-        return res.json().then(function (data) { return { ok: res.ok, data: data }; });
-      })
-      .then(function (result) {
-        if (!result.ok || !result.data.ok) {
-          throw new Error((result.data && result.data.error) || "Gagal memadam");
-        }
-        state.players = state.players.filter(function (p) { return String(p.player) !== String(name); });
-        render();
-        toast("Rekod \"" + name + "\" telah dipadam.", "ok");
-      })
-      .catch(function (err) {
-        toast("Padam gagal: " + err.message, "err");
-      });
-  }
-
-  /* ---------- Peristiwa ---------- */
-
-  el.search.addEventListener("input", function (event) {
-    state.search = event.target.value || "";
-    render();
-  });
-
-  el.pills.addEventListener("click", function (event) {
-    var btn = event.target.closest(".pill");
-    if (!btn) return;
-    state.status = btn.getAttribute("data-status") || "all";
-    Array.prototype.forEach.call(el.pills.querySelectorAll(".pill"), function (p) {
-      p.classList.toggle("active", p === btn);
-    });
-    render();
-  });
-
-  el.sort.addEventListener("change", function (event) {
-    state.sort = event.target.value;
-    render();
-  });
-
-  el.grid.addEventListener("click", function (event) {
-    var btn = event.target.closest("[data-delete]");
-    if (!btn) return;
-    deletePlayer(btn.getAttribute("data-delete"));
-  });
-
-  el.refreshBtn.addEventListener("click", function () { load(); });
-
-  el.pauseBtn.addEventListener("click", function () {
-    state.paused = !state.paused;
-    el.pauseBtn.textContent = state.paused ? "Sambung" : "Jeda";
-    el.liveBadge.classList.toggle("paused", state.paused);
-    el.liveText.textContent = state.paused ? "Dijeda" : "Langsung";
-    if (!state.paused) { state.countdown = REFRESH_MS / 1000; }
-  });
-
-  el.adminBtn.addEventListener("click", function () {
-    el.adminPanel.classList.toggle("hidden");
-    if (!el.adminPanel.classList.contains("hidden")) {
-      el.apiKeyInput.value = state.apiKey;
-      el.apiKeyInput.focus();
-    }
-  });
-
-  el.saveKeyBtn.addEventListener("click", function () {
-    state.apiKey = el.apiKeyInput.value.trim();
-    try {
-      if (state.apiKey) localStorage.setItem(STORE_KEY, state.apiKey);
-      else localStorage.removeItem(STORE_KEY);
-    } catch (err) { /* storan mungkin disekat */ }
-    render();
-    toast(state.apiKey ? "Kunci admin disimpan." : "Kunci admin dihapus.", "ok");
-    el.adminPanel.classList.add("hidden");
-  });
-
-  el.clearKeyBtn.addEventListener("click", function () {
-    state.apiKey = "";
-    el.apiKeyInput.value = "";
-    try { localStorage.removeItem(STORE_KEY); } catch (err) { /* senyap */ }
-    render();
-    toast("Kunci admin dihapus.", "ok");
-  });
-
-  el.exportJsonBtn.addEventListener("click", exportJson);
-  el.exportCsvBtn.addEventListener("click", exportCsv);
-
-  el.beepBtn.addEventListener("click", function () {
-    state.beep = !state.beep;
-    el.beepBtn.textContent = "Beep: " + (state.beep ? "On" : "Off");
-    el.beepBtn.setAttribute("aria-pressed", state.beep ? "true" : "false");
-    el.beepBtn.classList.toggle("primary", state.beep);
-    try { localStorage.setItem(STORE_BEEP, state.beep ? "1" : "0"); } catch (err) { /* senyap */ }
-    if (state.beep) { toast("Beep amaran dihidupkan.", "ok"); beep(); }
-  });
-
-  /* ---------- Permulaan ---------- */
-
+function beep(kind) {
+  if (!state.audio) return;
   try {
-    state.apiKey = localStorage.getItem(STORE_KEY) || "";
-    state.beep = localStorage.getItem(STORE_BEEP) === "1";
-  } catch (err) {
-    state.apiKey = "";
-    state.beep = false;
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) return;
+    if (!state.audioCtx) state.audioCtx = new Ctx();
+    const ctx = state.audioCtx;
+    if (ctx.state === "suspended") ctx.resume();
+    const tones = kind === "crit" ? [[740, 0], [520, 0.16], [380, 0.32]] : kind === "warn" ? [[660, 0]] : [[520, 0]];
+    for (const pair of tones) {
+      const t0 = ctx.currentTime + pair[1];
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "triangle";
+      osc.frequency.value = pair[0];
+      gain.gain.setValueAtTime(0.0001, t0);
+      gain.gain.exponentialRampToValueAtTime(0.14, t0 + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.16);
+      osc.connect(gain).connect(ctx.destination);
+      osc.start(t0);
+      osc.stop(t0 + 0.18);
+    }
+  } catch (err) { /* audio tidak tersedia */ }
+}
+
+// ---------- Eksport ----------
+function csvCell(v) {
+  const s = String(v === null || v === undefined ? "" : v);
+  return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+}
+function download(filename, text, type) {
+  const blob = new Blob([text], { type: type });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1500);
+}
+function exportJson() {
+  const now = Date.now() + state.skew;
+  const players = Array.from(state.players.values()).map((p) => {
+    const d = derive(p, now);
+    return Object.assign({}, p, { derived: { status: d.status, durationSec: d.sec, stale: d.stale } });
+  });
+  download("afk-monitor-" + stamp() + ".json", JSON.stringify({ exportedAt: new Date().toISOString(), players: players, events: state.events }, null, 2), "application/json");
+  toast("JSON dieksport (" + players.length + " akaun)", "info");
+}
+function exportCsv() {
+  const now = Date.now() + state.skew;
+  const head = ["player", "status", "durationSec", "pingMs", "fps", "antiAfkCount", "autoClick", "game", "type", "watchdog", "cctvTarget", "updatedAt"];
+  const lines = [head.join(",")];
+  for (const p of state.players.values()) {
+    const d = derive(p, now);
+    lines.push([p.player, d.status, d.sec, p.pingMs === null ? "" : p.pingMs, p.fps === null ? "" : p.fps, p.antiAfkCount, p.autoClick ? "true" : "false", p.game, p.type, p.watchdog, p.cctvTarget, p.updatedAt].map(csvCell).join(","));
   }
+  download("afk-monitor-" + stamp() + ".csv", "\ufeff" + lines.join("\n"), "text/csv;charset=utf-8");
+  toast("CSV dieksport (" + (lines.length - 1) + " akaun)", "info");
+}
 
-  if (el.apiKeyInput) el.apiKeyInput.value = state.apiKey;
-  if (state.beep) {
-    el.beepBtn.textContent = "Beep: On";
-    el.beepBtn.setAttribute("aria-pressed", "true");
-    el.beepBtn.classList.add("primary");
+// ---------- Padam akaun ----------
+function openDelete(key) {
+  const p = state.players.get(key);
+  if (!p) return;
+  state.pendingDelete = p;
+  el.modalDesc.textContent = "Masukkan API Secret untuk memadam akaun " + p.player + " dari Firebase. Tindakan ini tidak boleh dibatalkan.";
+  el.modalErr.textContent = "";
+  el.apiKeyInput.value = state.apiKey || "";
+  el.modal.hidden = false;
+  setTimeout(() => el.apiKeyInput.focus(), 30);
+}
+function closeDelete() {
+  state.pendingDelete = null;
+  el.modal.hidden = true;
+}
+async function confirmDelete(ev) {
+  if (ev) ev.preventDefault();
+  const p = state.pendingDelete;
+  if (!p) return;
+  const key = el.apiKeyInput.value.trim();
+  if (!key) {
+    el.modalErr.textContent = "API Secret diperlukan.";
+    return;
   }
-
-  load();
-
-  window.setInterval(function () {
-    if (state.paused) {
-      el.countdown.textContent = "0";
+  el.modalErr.textContent = "";
+  try {
+    const res = await fetch("api/delete?player=" + encodeURIComponent(p.player), {
+      method: "DELETE",
+      headers: { "x-api-key": key }
+    });
+    const data = await res.json().catch(() => null);
+    if (!res.ok || !data || data.ok !== true) {
+      el.modalErr.textContent = (data && data.error) ? data.error : "Gagal memadam (HTTP " + res.status + ").";
       return;
     }
-    state.countdown -= 1;
-    if (state.countdown <= 0) {
-      state.countdown = REFRESH_MS / 1000;
-      load();
-    }
-    el.countdown.textContent = String(Math.max(0, state.countdown));
-  }, 1000);
+    state.apiKey = key;
+    try { localStorage.setItem(KEY_STORE, key); } catch (err) { /* storan tidak tersedia */ }
+    state.deletedLocally.add(p.player);
+    state.players.delete(p.key);
+    closeDelete();
+    renderAll();
+    toast("Akaun " + p.player + " dipadam.", "info");
+    setTimeout(() => state.deletedLocally.delete(p.player), 15000);
+  } catch (err) {
+    el.modalErr.textContent = "Rangkaian gagal: " + (err && err.message ? err.message : String(err));
+  }
+}
 
-  window.setInterval(function () {
-    if (state.paused || state.loading) return;
-    if (!state.paused && state.countdown > 0) return;
-  }, 1000);
-})();
+// ---------- Interaksi ----------
+function setFilter(f) {
+  state.filter = f;
+  for (const pill of $$("[data-filter]")) {
+    const on = pill.getAttribute("data-filter") === f;
+    pill.classList.toggle("active", on);
+    pill.setAttribute("aria-pressed", on ? "true" : "false");
+  }
+  try { localStorage.setItem(FILTER_STORE, f); } catch (err) { /* storan tidak tersedia */ }
+  renderGrid();
+}
+
+function bindUi() {
+  $$("[data-filter]").forEach((btn) => {
+    btn.addEventListener("click", () => setFilter(btn.getAttribute("data-filter")));
+  });
+
+  let searchTimer = null;
+  el.search.addEventListener("input", () => {
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(() => { state.query = el.search.value; renderGrid(); }, 110);
+  });
+
+  el.sort.addEventListener("change", () => { state.sort = el.sort.value; renderGrid(); });
+
+  el.pauseBtn.addEventListener("click", () => {
+    state.paused = !state.paused;
+    el.pauseBtn.classList.toggle("on", state.paused);
+    el.pauseTxt.textContent = state.paused ? "Sambung" : "Jeda";
+    if (!state.paused) state.nextRefreshAt = Date.now() + REFRESH_MS;
+    toast(state.paused ? "Muat semula automatik dijeda." : "Muat semula automatik disambung.", "info");
+  });
+
+  el.exportJson.addEventListener("click", exportJson);
+  el.exportCsv.addEventListener("click", exportCsv);
+  el.retryBtn.addEventListener("click", () => { state.error = ""; syncStatus(); });
+
+  el.feedToggle.addEventListener("click", () => {
+    state.feedOpen = !state.feedOpen;
+    el.feedWrap.classList.toggle("collapsed", !state.feedOpen);
+    el.feedToggle.setAttribute("aria-expanded", state.feedOpen ? "true" : "false");
+    try { localStorage.setItem(FEED_STORE, state.feedOpen ? "1" : "0"); } catch (err) { /* storan tidak tersedia */ }
+  });
+
+  el.audioBtn.addEventListener("click", () => {
+    state.audio = !state.audio;
+    el.audioBtn.classList.toggle("on", state.audio);
+    el.audioBtn.setAttribute("aria-pressed", state.audio ? "true" : "false");
+    try { localStorage.setItem(AUDIO_STORE, state.audio ? "1" : "0"); } catch (err) { /* storan tidak tersedia */ }
+    if (state.audio) {
+      try {
+        const Ctx = window.AudioContext || window.webkitAudioContext;
+        if (Ctx && !state.audioCtx) state.audioCtx = new Ctx();
+        if (state.audioCtx && state.audioCtx.state === "suspended") state.audioCtx.resume();
+      } catch (err) { /* audio tidak tersedia */ }
+      beep("info");
+      toast("Bunyi amaran dihidupkan.", "info");
+    } else {
+      toast("Bunyi amaran dimatikan.", "info");
+    }
+  });
+
+  el.grid.addEventListener("click", (ev) => {
+    const btn = ev.target.closest("[data-del]");
+    if (!btn) return;
+    openDelete(btn.getAttribute("data-del"));
+  });
+
+  el.modalCancel.addEventListener("click", closeDelete);
+  el.modalForm.addEventListener("submit", confirmDelete);
+  el.modal.addEventListener("click", (ev) => { if (ev.target === el.modal) closeDelete(); });
+  document.addEventListener("keydown", (ev) => { if (ev.key === "Escape" && !el.modal.hidden) closeDelete(); });
+}
+
+// ---------- Boot ----------
+function boot() {
+  try { state.apiKey = localStorage.getItem(KEY_STORE) || ""; } catch (err) { state.apiKey = ""; }
+  try { state.audio = localStorage.getItem(AUDIO_STORE) === "1"; } catch (err) { state.audio = false; }
+  try {
+    const f = localStorage.getItem(FEED_STORE);
+    state.feedOpen = f !== "0";
+  } catch (err) { state.feedOpen = true; }
+  try {
+    const fl = localStorage.getItem(FILTER_STORE);
+    if (["all", "online", "standby", "offline"].includes(fl)) state.filter = fl;
+  } catch (err) { state.filter = "all"; }
+
+  el.feedWrap.classList.toggle("collapsed", !state.feedOpen);
+  el.feedToggle.setAttribute("aria-expanded", state.feedOpen ? "true" : "false");
+  el.audioBtn.classList.toggle("on", state.audio);
+  el.audioBtn.setAttribute("aria-pressed", state.audio ? "true" : "false");
+  for (const pill of $$("[data-filter]")) {
+    const on = pill.getAttribute("data-filter") === state.filter;
+    pill.classList.toggle("active", on);
+    pill.setAttribute("aria-pressed", on ? "true" : "false");
+  }
+
+  bindUi();
+  renderAll();
+  tick();
+  setInterval(tick, 250);
+
+  syncStatus();
+  initRealtime();
+}
+
+boot();
 </script>
 </body>
 </html>
