@@ -21,7 +21,10 @@ const json = (body, status) =>
 const dbBase = (env) => String(env.FIREBASE_DB_URL || DEFAULT_DB_URL).replace(/\/+$/, "");
 
 async function fb(env, path) {
-  const auth = env.FIREBASE_DB_AUTH ? "?auth=" + encodeURIComponent(String(env.FIREBASE_DB_AUTH)) : "";
+  // /players and /events are intentionally public-read in firebase.rules.json.
+  // Do not attach FIREBASE_DB_AUTH here: a stale/invalid token causes HTTP 401
+  // even when public read rules allow this request.
+  const auth = "";
   const res = await fetch(dbBase(env) + "/" + path + ".json" + auth, {
     method: "GET",
     headers: { accept: "application/json" },
