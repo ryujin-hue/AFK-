@@ -625,7 +625,7 @@ function recvPlayers(raw) {
     // Snapshot 0j 0m 0s: reset === true, durationSec === 0, atau sessionNonce baharu.
     // Selepas 1 saat, timer berdetak semula dari nilai rekod (jika online).
     const seen = state.nonceSeen.get(p.key);
-    let snap = p.reset === true || p.durationSec === 0;
+    let snap = p.reset === true;
     if (seen === undefined) {
       state.nonceSeen.set(p.key, p.sessionNonce);
     } else if (p.sessionNonce && seen !== p.sessionNonce) {
