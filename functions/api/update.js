@@ -220,7 +220,12 @@ export async function onRequestPost(context) {
 
   const firstSeenAt = existing ? Math.round(num(existing.firstSeenAt, now)) : now;
 
-  let durationSec = Math.max(0, Math.round(num(payload.durationSec, existing ? num(existing.durationSec, 0) : 0)));
+  const incomingDuration = Math.max(0, Math.round(num(payload.durationSec, existing ? num(existing.durationSec, 0) : 0)));
+  // Untuk nonce yang sama, tempoh sesi tidak boleh bergerak ke belakang akibat
+  // heartbeat/request yang tiba tidak mengikut turutan.
+  let durationSec = existing && !nonceChanged && !reset
+    ? Math.max(incomingDuration, Math.max(0, Math.round(num(existing.durationSec, 0))))
+    : incomingDuration;
   if (reset) durationSec = 0;
 
   let sessionStartedAt = existing ? Math.round(num(existing.sessionStartedAt, firstSeenAt)) : now - durationSec * 1000;
@@ -375,8 +380,19 @@ export async function onRequestPost(context) {
     addEvent("sessionlimit", "crit", player + ": had sesi " + sessionLimitMin + " minit dicapai");
   }
 
-  const allEvents = events.concat(newEvents);
-  allEvents.sort((a, b) => num(a.at, 0) - num(b.at, 0));
+  // Buang event berulang yang sama dalam tetingkap 10 saat (contohnya
+  // permintaan start/online yang dihantar semula oleh client).
+  const dedupedEvents = [];
+  const recentEventKeys = new Map();
+  for (const event of events.concat(newEvents).sort((a, b) => num(a.at, 0) - num(b.at, 0))) {
+    const fingerprint = [event.player, event.type, event.message].join("|");
+    const previousAt = recentEventKeys.get(fingerprint);
+    const eventAt = num(event.at, 0);
+    if (previousAt !== undefined && eventAt - previousAt >= 0 && eventAt - previousAt <= 10000) continue;
+    recentEventKeys.set(fingerprint, eventAt);
+    dedupedEvents.push(event);
+  }
+  const allEvents = dedupedEvents;
   const trimmed = allEvents.slice(-EVENTS_MAX).map((e) => ({
     id: text(e.id, now.toString(36), 40),
     type: text(e.type, "info", 24),
