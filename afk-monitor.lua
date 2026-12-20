@@ -1027,7 +1027,7 @@ local function hantarWeb(diam, adalahLaporan)
             sebab = "Respons tidak dikenali (tiada kod HTTP/JSON ok:true)"
         end
         if responseBody ~= "" then
-            sebab = sebab .. " | " .. string.sub(responseBody:gsub("[%r% n]+", " "), 1, 220)
+            sebab = sebab .. " | " .. string.sub(responseBody:gsub("[%s]+", " "), 1, 220)
         end
         log("Web cubaan " .. tostring(cubaan) .. " gagal: " .. sebab)
         State.webLast = "Gagal: " .. sebab
