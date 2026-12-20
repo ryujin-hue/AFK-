@@ -68,7 +68,7 @@ local CONFIG_DIR = "AFKMonitor"
 local CONFIG_FILE = CONFIG_DIR .. "/afk-monitor.json"
 local CONFIG_NAME = "default"
 local ANTI_AFK_COOLDOWN_DEFAULT = 60
-local HEARTBEAT_SEC = 45
+local HEARTBEAT_SEC = 15
 
 -- Warna jenama (Discord embed dan UI)
 local WARNA_EMERALD = 3462041  -- #34D399
@@ -3067,16 +3067,15 @@ task.spawn(function()
             end
         end
 
-        -- Heartbeat Web: setiap 45s atau bila perluHantar
-        if (State.running or State.perluHantar) and (State.perluHantar or (now - lastBeat) >= HEARTBEAT_SEC) then
+        -- Heartbeat Web: kemas kini ping/telemetri setiap 15s selagi Web Sync aktif.
+        -- Ini tetap menghantar telemetri walaupun laporan AFK dihentikan.
+        if Settings.WebSync and (State.perluHantar or (now - lastBeat) >= HEARTBEAT_SEC) then
             lastBeat = now
-            if Settings.WebSync then
-                task.spawn(function()
-                    hantarWeb(true, false)
-                end)
-            else
-                State.perluHantar = false
-            end
+            task.spawn(function()
+                hantarWeb(true, false)
+            end)
+        elseif not Settings.WebSync then
+            State.perluHantar = false
         end
 
         UI.refresh()
