@@ -983,11 +983,30 @@ local function hantarWeb(diam, adalahLaporan)
         end)
 
         local kod = nil
+        local responseBody = ""
+        local responseData = nil
         if ok and type(res) == "table" then
-            kod = tonumber(res.StatusCode) or tonumber(res.status) or nil
+            kod = tonumber(res.StatusCode) or tonumber(res.statusCode) or tonumber(res.status) or nil
+            responseBody = type(res.Body) == "string" and res.Body
+                or (type(res.body) == "string" and res.body or "")
+            if responseBody ~= "" then
+                local okJson, decoded = pcall(function()
+                    return HttpService:JSONDecode(responseBody)
+                end)
+                if okJson and type(decoded) == "table" then
+                    responseData = decoded
+                end
+            end
         end
 
-        if ok and (kod == nil or (kod >= 200 and kod < 300)) then
+        -- Jangan anggap respons tanpa kod HTTP sebagai berjaya kecuali
+        -- pelayan benar-benar memulangkan JSON { ok: true }.
+        local berjaya = ok and (
+            (kod ~= nil and kod >= 200 and kod < 300)
+            or (kod == nil and responseData and responseData.ok == true)
+        )
+
+        if berjaya then
             State.webCount = State.webCount + 1
             State.webLast = "OK " .. os.date("%H:%M:%S")
             State.lastWebOk = os.time()
@@ -995,11 +1014,21 @@ local function hantarWeb(diam, adalahLaporan)
             if resetSnap and State.resetFlag then
                 State.resetFlag = false
             end
-            log("Web dihantar (#" .. State.webCount .. "): " .. player.Name .. " [" .. statusSemasa() .. "]")
+            log("Web dihantar (#" .. State.webCount .. "): " .. player.Name .. " [" .. statusSemasa() .. "] HTTP " .. tostring(kod or "OK"))
             return true
         end
 
-        local sebab = ok and ("HTTP " .. tostring(kod or "?")) or tostring(res)
+        local sebab
+        if not ok then
+            sebab = "Ralat request: " .. tostring(res)
+        elseif kod then
+            sebab = "HTTP " .. tostring(kod)
+        else
+            sebab = "Respons tidak dikenali (tiada kod HTTP/JSON ok:true)"
+        end
+        if responseBody ~= "" then
+            sebab = sebab .. " | " .. string.sub(responseBody:gsub("[%r% n]+", " "), 1, 220)
+        end
         log("Web cubaan " .. tostring(cubaan) .. " gagal: " .. sebab)
         State.webLast = "Gagal: " .. sebab
         if kod == 401 or kod == 400 then break end
