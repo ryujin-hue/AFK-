@@ -158,3 +158,4 @@ Masa nyata: papan pemantau guna `onValue` pada `/players` dan `/events` (kemas k
 - **Padam**: butang tong sampah pada kad memerlukan `API_SECRET`; ia disimpan dalam `localStorage` penyemak imbas sahaja.
 - **Keselamatan**: `API_SECRET` dan `FIREBASE_DB_AUTH` hanya di Cloudflare (Secret). `firebase.rules.json` mengunci semua tulisan dari luar.
 - **Tempatan**: salin `.dev.vars.example` -> `.dev.vars`, isi nilai, kemudian `npx wrangler pages dev public`.
+- 
