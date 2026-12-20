@@ -337,6 +337,20 @@ export async function onRequestPost(context) {
 
   // ---- Peristiwa (20 terakhir) ----
   const newEvents = [];
+  // Sambungan semula dalam 10 saat dianggap pemulihan ringkas, bukan
+  // offline/online berasingan yang mengelirukan pada feed.
+  const quickResume = !!(existing && prevStatus === "offline" && status === "online" &&
+    now - Math.round(num(existing.updatedAt, 0)) >= 0 &&
+    now - Math.round(num(existing.updatedAt, 0)) <= 10000);
+  if (quickResume) {
+    for (let i = events.length - 1; i >= 0; i--) {
+      const e = events[i];
+      if (e.player === player && e.type === "offline" && now - num(e.at, 0) <= 10000) {
+        events.splice(i, 1);
+        break;
+      }
+    }
+  }
   const addEvent = (type, level, message) => {
     newEvents.push({
       id: now.toString(36) + "-" + Math.random().toString(36).slice(2, 7),
@@ -360,7 +374,11 @@ export async function onRequestPost(context) {
 
   if (existing && prevStatus !== "" && prevStatus !== status) {
     if (status === "online") {
-      addEvent("online", "info", player + " kembali online");
+      if (quickResume) {
+        addEvent("resume", "info", player + " menyambung semula pemantauan");
+      } else {
+        addEvent("online", "info", player + " kembali online");
+      }
     } else if (status === "standby") {
       addEvent("standby", "warn", player + " masuk standby" + (standbyReason ? ": " + standbyReason : ""));
     } else {
