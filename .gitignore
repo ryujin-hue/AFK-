@@ -1,6 +1,11 @@
-# Local secrets — never commit these.
+# Local secrets - never commit these.
 .dev.vars
 .env
 .env.local
-node_modules
-.wrangler
+.api_secret
+.firebase_auth
+
+# Dependencies, build output, logs
+node_modules/
+.wrangler/
+*.log

@@ -1,0 +1,24 @@
+{
+  "name": "AFK Monitor — Telemetry HUD",
+  "short_name": "AFK Monitor",
+  "description": "Papan pemantau telemetri AFK Roblox: tempoh langsung, ping, FPS, stat gains dan status offline serentak.",
+  "start_url": "/",
+  "scope": "/",
+  "id": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#090A0D",
+  "theme_color": "#090A0D",
+  "lang": "ms",
+  "dir": "ltr",
+  "categories": ["utilities", "productivity", "games"],
+  "icons": [
+    { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Refresh akaun", "short_name": "Refresh", "url": "/?action=refresh" },
+    { "name": "Eksport JSON", "short_name": "Eksport", "url": "/?action=export" }
+  ]
+}
