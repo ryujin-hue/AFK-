@@ -3050,16 +3050,16 @@ task.spawn(function()
         -- Connection Health Guard
         if State.running then
             local ping = ambilPing()
-            if ping > 1000 then
+            if ping > 500 then
                 State.pingBuruk = State.pingBuruk + 1
             else
                 State.pingBuruk = 0
             end
             if State.pingBuruk >= 3 and not State.amaranPing then
                 State.amaranPing = true
-                log("Connection Health Guard: ping > 1000 ms selama 3 semakan.")
+                log("Connection Health Guard: ping > 500 ms selama 3 semakan.")
                 task.spawn(function()
-                    hantarLaporanPenuh("Sambungan Tidak Stabil", "Ping melebihi 1000 ms selama 3 semakan berturut-turut. Laporan mungkin lewat.", WARNA_AMBER, "warn", false, true, false)
+                    hantarLaporanPenuh("Sambungan Tidak Stabil", "Ping melebihi 500 ms selama 3 semakan berturut-turut. Laporan mungkin lewat.", WARNA_AMBER, "warn", false, true, false)
                 end)
             elseif State.pingBuruk == 0 and State.amaranPing then
                 State.amaranPing = false
